@@ -1,0 +1,173 @@
+// Arzino accounts server: Cloudflare Worker + D1 (binding name: DB)
+// Settings needed: ADMIN_PHONE (like 09121234567) and ADMIN_CODE (a secret only the owner knows).
+const ORIGINS = ["https://amiralisaadatzade.github.io", "https://arzino-ir.github.io"];
+const DAY = 864e5, SESSION = 30 * DAY;
+let ready = false;
+
+async function setup(db) {
+  if (ready) return;
+  await db.batch([
+    "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, phone TEXT UNIQUE NOT NULL, name TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}', created INTEGER NOT NULL, seen INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0, locked INTEGER NOT NULL DEFAULT 0)",
+    "CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user INTEGER NOT NULL, expires INTEGER NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS visits(day TEXT PRIMARY KEY, n INTEGER NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS hits(k TEXT PRIMARY KEY, n INTEGER NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, user INTEGER NOT NULL, text TEXT NOT NULL, reply TEXT, created INTEGER NOT NULL)"
+  ].map(q => db.prepare(q)));
+  ready = true;
+}
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+const sha = async s => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+const rand = n => hex(crypto.getRandomValues(new Uint8Array(n)));
+const tehranDay = t => new Date(t + 126e5).toISOString().slice(0, 10);
+const isPhone = p => typeof p === "string" && /^09\d{9}$/.test(p);
+const isKey = k => typeof k === "string" && /^[0-9a-f]{64}$/.test(k);
+class Fail extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
+
+// stops one address from trying too often
+async function limit(env, req, what, max) {
+  const k = what + "|" + tehranDay(Date.now()) + "|" + await sha(req.headers.get("CF-Connecting-IP") || "?");
+  const row = await env.DB.prepare("INSERT INTO hits VALUES(?,1) ON CONFLICT(k) DO UPDATE SET n=n+1 RETURNING n").bind(k).first();
+  if (row.n > max) throw new Fail(429, "slow");
+}
+async function newSession(env, user) {
+  const token = rand(32);
+  await env.DB.prepare("DELETE FROM sessions WHERE expires<?").bind(Date.now()).run();
+  await env.DB.prepare("INSERT INTO sessions VALUES(?,?,?)").bind(await sha(token), user.id, Date.now() + SESSION).run();
+  return {token, ...profile(env, user)};
+}
+const isAdmin = (env, u) => u.phone === env.ADMIN_PHONE;
+const profile = (env, u) => ({name: u.name, phone: u.phone, admin: isAdmin(env, u), data: JSON.parse(u.data)});
+async function auth(env, req) {
+  const token = (req.headers.get("Authorization") || "").replace("Bearer ", "");
+  const u = token && await env.DB.prepare("SELECT u.* FROM users u JOIN sessions s ON s.user=u.id WHERE s.token=? AND s.expires>?").bind(await sha(token), Date.now()).first();
+  if (!u) throw new Fail(401, "login");
+  return {u, token};
+}
+
+async function handle(req, env) {
+  const path = new URL(req.url).pathname;
+  if (path === "/") return {ok: true, message: "ارزینو: سرور فعاله"};
+  await setup(env.DB);
+  const text = req.method === "POST" ? await req.text() : "";
+  if (text.length > 30000) throw new Fail(413, "big");
+  let body = {};
+  try { if (text) body = JSON.parse(text) || {}; } catch { throw new Fail(400, "bad"); }
+  const post = req.method === "POST";
+
+  if (post && path === "/visit") {
+    await limit(env, req, "visit", 20);
+    await env.DB.prepare("INSERT INTO visits VALUES(?,1) ON CONFLICT(day) DO UPDATE SET n=n+1").bind(tehranDay(Date.now())).run();
+    return {ok: true};
+  }
+  if (post && path === "/register") {
+    await limit(env, req, "register", 10);
+    const {phone, key, code} = body, name = String(body.name || "").trim().slice(0, 40);
+    if (!isPhone(phone) || !isKey(key) || !name) throw new Fail(400, "bad");
+    if (phone === env.ADMIN_PHONE && (!env.ADMIN_CODE || code !== env.ADMIN_CODE)) throw new Fail(403, "code");
+    const salt = rand(16), now = Date.now();
+    const u = await env.DB.prepare("INSERT INTO users(phone,name,salt,hash,created,seen) VALUES(?,?,?,?,?,?) ON CONFLICT(phone) DO NOTHING RETURNING *")
+      .bind(phone, name, salt, await sha(salt + key), now, now).first();
+    if (!u) throw new Fail(409, "exists");
+    return newSession(env, u);
+  }
+  if (post && path === "/login") {
+    await limit(env, req, "login", 40);
+    const {phone, key} = body;
+    if (!isPhone(phone) || !isKey(key)) throw new Fail(400, "bad");
+    const u = await env.DB.prepare("SELECT * FROM users WHERE phone=?").bind(phone).first();
+    if (!u) throw new Fail(401, "wrong");
+    if (u.locked > Date.now()) throw new Fail(429, "locked");
+    if (await sha(u.salt + key) !== u.hash) {
+      const fails = u.fails + 1;
+      await env.DB.prepare("UPDATE users SET fails=?, locked=? WHERE id=?").bind(fails % 5, fails >= 5 ? Date.now() + 9e5 : 0, u.id).run();
+      throw new Fail(401, "wrong");
+    }
+    await env.DB.prepare("UPDATE users SET fails=0, seen=? WHERE id=?").bind(Date.now(), u.id).run();
+    return newSession(env, u);
+  }
+
+  const {u, token} = await auth(env, req);
+  if (path === "/me") {
+    await env.DB.prepare("UPDATE users SET seen=? WHERE id=?").bind(Date.now(), u.id).run();
+    return profile(env, u);
+  }
+  if (post && path === "/data") {
+    const data = JSON.stringify(body.data);
+    if (!body.data || typeof body.data !== "object" || data.length > 20000) throw new Fail(400, "bad");
+    await env.DB.prepare("UPDATE users SET data=? WHERE id=?").bind(data, u.id).run();
+    return {ok: true};
+  }
+  if (post && path === "/logout") {
+    await env.DB.prepare("DELETE FROM sessions WHERE token=?").bind(await sha(token)).run();
+    return {ok: true};
+  }
+  if (path === "/messages") return {list: (await env.DB.prepare("SELECT id,text,reply,created FROM messages WHERE user=? ORDER BY id DESC LIMIT 20").bind(u.id).all()).results};
+  if (post && path === "/message") {
+    await limit(env, req, "message", 10);
+    const msg = String(body.text || "").trim().slice(0, 1000);
+    if (!msg) throw new Fail(400, "bad");
+    await env.DB.prepare("INSERT INTO messages(user,text,created) VALUES(?,?,?)").bind(u.id, msg, Date.now()).run();
+    return {ok: true};
+  }
+  if (post && path === "/password") {
+    await limit(env, req, "password", 10);
+    if (!isKey(body.old) || !isKey(body.key)) throw new Fail(400, "bad");
+    if (await sha(u.salt + body.old) !== u.hash) throw new Fail(403, "wrong");
+    const salt = rand(16);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET salt=?, hash=? WHERE id=?").bind(salt, await sha(salt + body.key), u.id),
+      env.DB.prepare("DELETE FROM sessions WHERE user=? AND token<>?").bind(u.id, await sha(token))]);
+    return {ok: true};
+  }
+  if (post && path === "/delete") {
+    await env.DB.batch([env.DB.prepare("DELETE FROM messages WHERE user=?").bind(u.id), env.DB.prepare("DELETE FROM sessions WHERE user=?").bind(u.id), env.DB.prepare("DELETE FROM users WHERE id=?").bind(u.id)]);
+    return {ok: true};
+  }
+
+  if (!isAdmin(env, u)) throw new Fail(403, "admin");
+  if (path === "/admin/stats") {
+    const since = tehranDay(Date.now() - 6 * DAY);
+    const users = (await env.DB.prepare("SELECT id,name,phone,created,seen FROM users ORDER BY created DESC LIMIT 500").all()).results;
+    const count = await env.DB.prepare("SELECT COUNT(*) n FROM users").first();
+    const visits = await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN day=? THEN n END),0) today, COALESCE(SUM(CASE WHEN day>=? THEN n END),0) week, COALESCE(SUM(n),0) total FROM visits")
+      .bind(tehranDay(Date.now()), since).first();
+    return {count: count.n, visits, users};
+  }
+  if (path === "/admin/messages") return {list: (await env.DB.prepare("SELECT m.id,m.text,m.reply,m.created,u.name,u.phone FROM messages m JOIN users u ON u.id=m.user ORDER BY (m.reply IS NOT NULL), m.id DESC LIMIT 100").all()).results};
+  if (post && path === "/admin/reply") {
+    const reply = String(body.reply || "").trim().slice(0, 1000);
+    if (!reply) throw new Fail(400, "bad");
+    await env.DB.prepare("UPDATE messages SET reply=? WHERE id=?").bind(reply, Number(body.id) || 0).run();
+    return {ok: true};
+  }
+  const target = post && await env.DB.prepare("SELECT * FROM users WHERE id=?").bind(Number(body.id) || 0).first();
+  if (!target || target.id === u.id) throw new Fail(400, "bad");
+  if (path === "/admin/delete") {
+    await env.DB.batch([env.DB.prepare("DELETE FROM messages WHERE user=?").bind(target.id), env.DB.prepare("DELETE FROM sessions WHERE user=?").bind(target.id), env.DB.prepare("DELETE FROM users WHERE id=?").bind(target.id)]);
+    return {ok: true};
+  }
+  if (path === "/admin/reset") {
+    if (!isKey(body.key)) throw new Fail(400, "bad");
+    const salt = rand(16);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET salt=?, hash=?, fails=0, locked=0 WHERE id=?").bind(salt, await sha(salt + body.key), target.id),
+      env.DB.prepare("DELETE FROM sessions WHERE user=?").bind(target.id)]);
+    return {ok: true};
+  }
+  throw new Fail(404, "bad");
+}
+
+export default {
+  async fetch(req, env) {
+    const origin = req.headers.get("Origin");
+    const allowed = [...ORIGINS, env.EXTRA_ORIGIN].includes(origin);
+    const headers = {"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Vary": "Origin",
+      ...(allowed ? {"Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Allow-Methods": "GET, POST"} : {})};
+    if (req.method === "OPTIONS") return new Response(null, {status: 204, headers});
+    try { return new Response(JSON.stringify(await handle(req, env)), {headers}); }
+    catch (e) {
+      if (!(e instanceof Fail)) console.error(e);
+      return new Response(JSON.stringify({error: e.code || "server"}), {status: e.status || 500, headers});
+    }
+  }
+};
