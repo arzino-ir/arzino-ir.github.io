@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " ArzinoApp/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " ArzinoApp/1.1");
         web.addJavascriptInterface(new Bridge(), "ArzinoApp");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
@@ -71,6 +71,23 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        // after a successful sign-in: asks the phone's password manager to offer saving it (Android 8+)
+        @JavascriptInterface
+        public void savePassword() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (Build.VERSION.SDK_INT < 26) return;
+                    try {
+                        // newer than the android.jar used to build, so reached by name
+                        Class<?> c = Class.forName("android.view.autofill.AutofillManager");
+                        Object manager = getSystemService(c);
+                        if (manager != null) c.getMethod("commit").invoke(manager);
+                    } catch (Exception ignored) { }
+                }
+            });
+        }
+
         // the share card: saved to the gallery, then handed to the phone's share menu
         @JavascriptInterface
         public void share(final String base64, final String text) {

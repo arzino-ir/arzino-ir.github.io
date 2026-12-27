@@ -1,0 +1,15 @@
+[
+ {
+  "relation": [
+   "delegate_permission/common.handle_all_urls",
+   "delegate_permission/common.get_login_creds"
+  ],
+  "target": {
+   "namespace": "android_app",
+   "package_name": "io.github.arzinoir.app",
+   "sha256_cert_fingerprints": [
+    "0B:2D:6B:8C:39:47:3A:E5:EA:B6:6D:EF:12:76:19:CC:69:7A:21:DF:D0:BC:E8:22:38:E1:0F:D1:AC:80:3C:CF"
+   ]
+  }
+ }
+]
