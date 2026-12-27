@@ -11,7 +11,8 @@ async function setup(db) {
     "CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user INTEGER NOT NULL, expires INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS visits(day TEXT PRIMARY KEY, n INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS hits(k TEXT PRIMARY KEY, n INTEGER NOT NULL)",
-    "CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, user INTEGER NOT NULL, text TEXT NOT NULL, reply TEXT, created INTEGER NOT NULL)"
+    "CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, user INTEGER NOT NULL, text TEXT NOT NULL, reply TEXT, created INTEGER NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, vid TEXT NOT NULL, user INTEGER, device TEXT, browser TEXT, country TEXT, src TEXT)"
   ].map(q => db.prepare(q)));
   ready = true;
 }
@@ -36,6 +37,25 @@ async function newSession(env, user) {
   return {token, ...profile(env, user)};
 }
 const isAdmin = (env, u) => u.phone === env.ADMIN_PHONE;
+const deviceOf = a => /iPhone/.test(a) ? "آیفون" : /iPad/.test(a) ? "آیپد" : /Android/.test(a) ? "اندروید" : /Windows/.test(a) ? "ویندوز" : /Mac OS/.test(a) ? "مک" : /Linux/.test(a) ? "لینوکس" : "نامشخص";
+const browserOf = a => /Telegram/i.test(a) ? "تلگرام" : /Instagram/.test(a) ? "اینستاگرام" : /SamsungBrowser/.test(a) ? "سامسونگ" : /Edg/.test(a) ? "Edge" : /OPR|Opera/.test(a) ? "Opera" : /Firefox|FxiOS/.test(a) ? "Firefox" : /Chrome|CriOS/.test(a) ? "Chrome" : /Safari/.test(a) ? "Safari" : "نامشخص";
+// one row per browser per half hour, kept for 30 days; no IP address is stored
+async function record(env, req, body) {
+  const vid = body.vid, now = Date.now();
+  if (typeof vid !== "string" || !/^[0-9a-f]{8}$/.test(vid)) return;
+  const token = (req.headers.get("Authorization") || "").replace("Bearer ", "");
+  const u = token ? await env.DB.prepare("SELECT user FROM sessions WHERE token=? AND expires>?").bind(await sha(token), now).first() : null;
+  const last = await env.DB.prepare("SELECT id FROM log WHERE vid=? AND ts>? ORDER BY id DESC LIMIT 1").bind(vid, now - 18e5).first();
+  if (last) {
+    if (u) await env.DB.prepare("UPDATE log SET user=? WHERE id=?").bind(u.user, last.id).run();
+    return;
+  }
+  const ua = req.headers.get("User-Agent") || "";
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM log WHERE ts<?").bind(now - 30 * DAY),
+    env.DB.prepare("INSERT INTO log(ts,vid,user,device,browser,country,src) VALUES(?,?,?,?,?,?,?)")
+      .bind(now, vid, u ? u.user : null, deviceOf(ua), browserOf(ua), String(req.cf?.country || ""), String(body.src || "").slice(0, 60))]);
+}
 const profile = (env, u) => ({name: u.name, phone: u.phone, admin: isAdmin(env, u), hasQ: u.secq != null, data: JSON.parse(u.data)});
 async function auth(env, req) {
   const token = (req.headers.get("Authorization") || "").replace("Bearer ", "");
@@ -55,8 +75,9 @@ async function handle(req, env) {
   const post = req.method === "POST";
 
   if (post && path === "/visit") {
-    await limit(env, req, "visit", 20);
-    await env.DB.prepare("INSERT INTO visits VALUES(?,1) ON CONFLICT(day) DO UPDATE SET n=n+1").bind(tehranDay(Date.now())).run();
+    await limit(env, req, "visit", 200);
+    if (body.first !== false) await env.DB.prepare("INSERT INTO visits VALUES(?,1) ON CONFLICT(day) DO UPDATE SET n=n+1").bind(tehranDay(Date.now())).run();
+    await record(env, req, body);
     return {ok: true};
   }
   if (post && path === "/register") {
@@ -154,7 +175,7 @@ async function handle(req, env) {
     return {ok: true};
   }
   if (post && path === "/delete") {
-    await env.DB.batch([env.DB.prepare("DELETE FROM messages WHERE user=?").bind(u.id), env.DB.prepare("DELETE FROM sessions WHERE user=?").bind(u.id), env.DB.prepare("DELETE FROM users WHERE id=?").bind(u.id)]);
+    await env.DB.batch([env.DB.prepare("DELETE FROM log WHERE user=?").bind(u.id), env.DB.prepare("DELETE FROM messages WHERE user=?").bind(u.id), env.DB.prepare("DELETE FROM sessions WHERE user=?").bind(u.id), env.DB.prepare("DELETE FROM users WHERE id=?").bind(u.id)]);
     return {ok: true};
   }
 
@@ -165,7 +186,8 @@ async function handle(req, env) {
     const count = await env.DB.prepare("SELECT COUNT(*) n FROM users").first();
     const visits = await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN day=? THEN n END),0) today, COALESCE(SUM(CASE WHEN day>=? THEN n END),0) week, COALESCE(SUM(n),0) total FROM visits")
       .bind(tehranDay(Date.now()), since).first();
-    return {count: count.n, visits, users};
+    const log = (await env.DB.prepare("SELECT l.ts,l.vid,l.device,l.browser,l.country,l.src,u.name,u.phone FROM log l LEFT JOIN users u ON u.id=l.user WHERE l.ts>? ORDER BY l.ts DESC LIMIT 300").bind(Date.now() - 7 * DAY).all()).results;
+    return {count: count.n, visits, users, log};
   }
   if (path === "/admin/messages") return {list: (await env.DB.prepare("SELECT m.id,m.text,m.reply,m.created,u.name,u.phone FROM messages m JOIN users u ON u.id=m.user ORDER BY (m.reply IS NOT NULL), m.id DESC LIMIT 100").all()).results};
   if (post && path === "/admin/reply") {
@@ -177,7 +199,7 @@ async function handle(req, env) {
   const target = post && await env.DB.prepare("SELECT * FROM users WHERE id=?").bind(Number(body.id) || 0).first();
   if (!target || target.id === u.id) throw new Fail(400, "bad");
   if (path === "/admin/delete") {
-    await env.DB.batch([env.DB.prepare("DELETE FROM messages WHERE user=?").bind(target.id), env.DB.prepare("DELETE FROM sessions WHERE user=?").bind(target.id), env.DB.prepare("DELETE FROM users WHERE id=?").bind(target.id)]);
+    await env.DB.batch([env.DB.prepare("DELETE FROM log WHERE user=?").bind(target.id), env.DB.prepare("DELETE FROM messages WHERE user=?").bind(target.id), env.DB.prepare("DELETE FROM sessions WHERE user=?").bind(target.id), env.DB.prepare("DELETE FROM users WHERE id=?").bind(target.id)]);
     return {ok: true};
   }
   if (path === "/admin/reset") {

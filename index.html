@@ -183,6 +183,7 @@ html[data-theme=dark]{color-scheme:dark;--page:#0d1220;--card:#161d30;--ink:#e8e
     <details><summary>قیمت‌ها لحظه‌ای هستن؟</summary><p>نه. قیمت ارز و طلا دوره‌ای به‌روز می‌شه و تاریخ آخرین قیمت دلار بالای صفحه نوشته شده.</p></details>
     <details><summary>حباب سکه یعنی چی؟</summary><p>فاصله‌ی قیمت بازار سکه با ارزش طلای خالص داخلش، با قیمت طلای ۱۸ عیار همون روز.</p></details>
     <details><summary>باید ثبت‌نام کنم؟</summary><p>نه. قیمت‌ها و ابزارها بدون ثبت‌نام کار می‌کنن. ثبت‌نام فقط برای اینه که دارایی‌هات روی همه‌ی دستگاه‌ها باشه و بتونی به پشتیبانی پیام بدی.</p></details>
+    <details><summary>چه اطلاعاتی ثبت می‌شه؟</summary><p>برای آمار سایت، زمان بازدید، نوع دستگاه و مرورگر، کشور و سایتی که ازش اومدی تا ۳۰ روز نگه داشته می‌شه. اگه وارد حساب باشی، این‌ها کنار اسمت ثبت می‌شن و مدیر سایت می‌بینه. اسم، شماره، دارایی‌هایی که وارد کنی و پیام‌هات هم تا وقتی حساب داری ذخیره می‌مونن.</p></details>
     <div class="chips" id="theme-chips" role="group" aria-label="ظاهر سایت"></div>
   </section>
   <p class="muted">قیمت‌ها: آرشیو Bonbast و Navasan (منابع غیررسمی)، کریپتو: Binance یا CoinGecko. تحلیل فقط از روی گذشته است و توصیه‌ی خرید و فروش نیست.</p>
@@ -967,12 +968,21 @@ function signOut() {
   try { ["arzino.s", "arzino.dirty", ...SYNCED].forEach(k => localStorage.removeItem(k)); } catch {}
   clearTimeout(syncTimer); drawAccountButton(); render();
 }
+// tells the server this browser opened the site (the random id is not tied to a person until they sign in)
+function ping(first) {
+  let vid = store.get("arzino.id", "");
+  if (!vid) { vid = [...crypto.getRandomValues(new Uint8Array(4))].map(x => x.toString(16).padStart(2, "0")).join(""); store.set("arzino.id", vid); }
+  let src = "";
+  try { const host = new URL(document.referrer).hostname; if (host !== location.hostname) src = host; } catch {}
+  return call("/visit", {vid, first, src});
+}
 async function signedIn(res) {
   // things entered before signing in are added to the account
   const mine = localData(), theirs = res.data || {};
   const data = {h: [...(theirs.h || []), ...mine.h], fav: [...new Set([...(theirs.fav || []), ...mine.fav])], w: mine.w.usd || mine.w.irt ? mine.w : theirs.w || {}};
   localStorage.setItem("arzino.s", JSON.stringify({token: res.token, name: res.name, phone: res.phone, admin: res.admin, hasQ: res.hasQ}));
   putLocal(data); queueSync(); drawAccountButton(); render();
+  ping(false).catch(() => {});
 }
 function drawAccountButton() {
   const btn = $("#account");
@@ -1171,12 +1181,25 @@ function adminMessages() {
   }) : [el("p", {class:"muted"}, "پیامی نیست.")]))).catch(() => box.append(el("p", {class:"down"}, "پیام‌ها دریافت نشد.")));
   return box;
 }
+function visitLog(log) {
+  const at = (t, o) => new Date(t).toLocaleString("fa-IR", {timeZone:"Asia/Tehran", ...o});
+  const days = new Map();
+  log.forEach(v => { const d = at(v.ts, {weekday:"long", month:"long", day:"numeric"}); if (!days.has(d)) days.set(d, []); days.get(d).push(v); });
+  const who = v => v.name ? v.name + " (" + v.phone + ")" : "مهمان " + v.vid.slice(0, 4);
+  return el("div", {class:"box"}, el("h2", {}, "کی اومده (۷ روز اخیر)"),
+    log.length ? el("p", {class:"muted"}, "بازدیدکننده‌ی جدا: " + fa(new Set(log.map(v => v.vid)).size) + (log.length === 300 ? " (فقط ۳۰۰ مورد آخر)" : "")) : el("p", {class:"muted"}, "هنوز چیزی ثبت نشده."),
+    ...[...days].map(([day, list], i) => el("details", i ? {} : {open:""},
+      el("summary", {}, day + " • " + fa(new Set(list.map(v => v.vid)).size) + " نفر"),
+      ...list.map(v => el("div", {class:"user"},
+        el("b", {}, who(v)),
+        el("div", {class:"muted"}, ["ساعت " + at(v.ts, {hour:"2-digit", minute:"2-digit"}), v.device, v.browser, v.country, v.src && "از " + v.src].filter(Boolean).join("، ")))))));
+}
 function adminBox() {
   const box = el("div", {class:"box"}), wrap = el("div", {}, adminMessages(), box);
   const load = async () => { try { stats = await call("/admin/stats"); fill(); } catch (e) { box.append(el("div", {class:"down"}, ERRORS[e.message] || "آمار دریافت نشد.")); } };
   const when = t => showDay(dayOf(t));
   const act = async (path, body, done) => { try { await call(path, body); drawAccount(done); } catch (e) { drawAccount(ERRORS[e.message] || "انجام نشد."); } };
-  const fill = () => box.append(
+  const fill = () => (wrap.append(visitLog(stats.log || [])), box.append(
     el("div", {}, "بازدید امروز: ", num(fa(stats.visits.today))),
     el("div", {}, "بازدید ۷ روز: ", num(fa(stats.visits.week))),
     el("div", {}, "کل بازدید: ", num(fa(stats.visits.total))),
@@ -1189,7 +1212,7 @@ function adminBox() {
           const pw = [...crypto.getRandomValues(new Uint32Array(8))].map(x => "23456789abcdefghjkmnpqrstuvwxyz"[x % 31]).join("");
           await act("/admin/reset", {id:u.id, key:await deriveKey(u.phone, pw)}, "رمز جدید " + u.name + ": " + pw);
         }}, "رمز جدید"),
-        el("button", {onclick:() => { if (confirm("حساب " + u.name + " پاک بشه؟")) act("/admin/delete", {id:u.id}, "پاک شد."); }}, "حذف")) : null)));
+        el("button", {onclick:() => { if (confirm("حساب " + u.name + " پاک بشه؟")) act("/admin/delete", {id:u.id}, "پاک شد."); }}, "حذف")) : null))));
   load();
   return wrap;
 }
@@ -1200,7 +1223,7 @@ async function startAccounts() {
   drawAccountButton();
   if (!api()) return;
   const day = String(today());
-  if (store.get("arzino.v", "") !== day) call("/visit", {}).then(() => store.set("arzino.v", day)).catch(() => {});
+  ping(store.get("arzino.v", "") !== day).then(() => store.set("arzino.v", day)).catch(() => {});
   if (!session()) return;
   try {
     if (localStorage.getItem("arzino.dirty")) await pushData();
