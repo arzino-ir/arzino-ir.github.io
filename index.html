@@ -470,9 +470,10 @@ function itemRow(a) {
     el("button", {class:"item-main", onclick:() => openDetail(a.key)}, medal(a),
       el("span", {class:"item-name"}, el("b", {}, a.name), el("span", {class:"muted"}, "از پارسال ", pct(change(r.last, r.d365)))),
       spark(r.pts, 30),
-      el("span", {class:"item-price"}, el("b", {}, money(r.last)), el("span", {class:"muted"}, pct(change(r.last, r.d1))))),
+      el("span", {class:"item-price"}, el("b", {}, money(r.last)), el("span", {class:"muted"}, diff(r.last, r.d1), " (", pct(change(r.last, r.d1)), ")"))),
     star(a.key));
 }
+const diff = (now, then) => { if (now == null || then == null) return num("—"); const d = now - then; return num((d > 0 ? "+" : d < 0 ? "-" : "") + short(Math.abs(d)), tone(d)); };
 const board = (title, rows, note) => rows.length ? el("section", {class:"board"}, el("h2", {}, title, note ? el("span", {class:"muted"}, note) : null), rows) : null;
 const errorBox = () => ratesState === "failed" ? el("div", {class:"box down"}, "قیمت‌ها دریافت نشد. اگه فایل رو توی پیش‌نمایش Claude باز کردی، دانلودش کن و با کروم باز کن. اگه توی کرومه، اینترنت و VPN رو چک کن و «به‌روزرسانی» رو بزن.") : null;
 const animate = () => { const v = $("#view"); v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter"); setTimeout(() => v.classList.remove("enter"), 1200); };
@@ -483,9 +484,10 @@ function tile(key) {
   const a = find(key), r = analyze(key);
   if (!r) return el("div", {class:"box tile muted"}, a.name, el("span", {}, "—"));
   return el("button", {class:"tile", onclick:() => openDetail(key)},
-    el("span", {class:"muted"}, a.name), el("b", {}, money(r.last)), el("span", {class:"muted"}, "از دیروز ", pct(change(r.last, r.d1))));
+    el("span", {class:"muted"}, a.name), el("b", {}, money(r.last)), el("span", {class:"muted"}, "از دیروز ", diff(r.last, r.d1), " (", pct(change(r.last, r.d1)), ")"));
 }
-function pill(label, now, then) { const c = change(now, then); return el("span", {class:"pill " + tone(c ?? 0)}, label + " ", pct(c)); }
+function pill(label, now, then) { const c = change(now, then); return el("span", {class:"pill " + tone(c ?? 0)}, label + " ", diff(now, then), " (", pct(c), ")"); }
+const consultCard = () => api() ? el("section", {class:"box row"}, el("div", {}, el("h2", {}, "مشاوره‌ی خرید"), el("div", {class:"muted"}, "سؤالت رو بپرس، جوابش رو تو حسابت ببین")), el("button", {class:"primary", onclick:() => openConsult()}, "درخواست مشاوره")) : null;
 function homeView() {
   const r = analyze("usd");
   if (!r) return [errorBox() || el("div", {class:"hero muted"}, ratesState === "loading" ? "در حال دریافت قیمت‌ها…" : "قیمت دلار دریافت نشد. «به‌روزرسانی» رو بزن.")];
@@ -504,6 +506,7 @@ function homeView() {
   return [errorBox(), el("div", {class:"cols"},
     el("div", {}, hero,
       el("div", {class:"tiles"}, ["gold18","emami1","eur","aed","azadi1_4","BTC"].map(tile)),
+      consultCard(),
       mine.length ? board("علاقه‌مندی‌های من", mine.map(itemRow), "تومان") : el("div", {class:"box muted"}, "توی «بازارها» ستاره‌ی ☆ هر ارز رو بزن تا اینجا بیاد.")),
     el("div", {},
       el("section", {class:"box"}, el("h2", {}, "دلار در گذشته"), historyTable(r)),
@@ -924,7 +927,13 @@ addEventListener("resize", () => openKey && drawChart());
 const API = "https://api.arzino.workers.dev";
 const api = () => window.ARZINO_API || API;
 const session = () => store.get("arzino.s", null);
-const ERRORS = {wrong:"شماره یا رمز اشتباهه.", exists:"با این شماره قبلاً ثبت‌نام شده. «ورود» رو بزن.", locked:"رمز چند بار اشتباه شد؛ ۱۵ دقیقه دیگه امتحان کن.", slow:"تلاش زیاد بود؛ فردا دوباره امتحان کن.", bad:"اطلاعات درست نیست.", code:"این شماره‌ی مدیره؛ کد مدیر رو هم بنویس.", network:"به سرور وصل نشد؛ اینترنت رو چک کن."};
+const QUESTIONS = ["اسم اولین معلمت چی بود؟", "اسم دوست صمیمی دوران بچگیت چی بود؟", "اولین وسیله‌ای که با پول خودت خریدی چی بود؟", "لقبی که تو بچگی بهت می‌گفتن چی بود؟", "اسم مادرت چیه؟"];
+// spelling differences between keyboards must not matter
+const normAnswer = a => a.replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/[۰-۹]/g, c => c.charCodeAt(0) - 1776).replace(/[\s\u200c]/g, "").toLowerCase();
+const answerKey = (phone, a) => deriveKey(phone + ":answer", normAnswer(a));
+const cleanPhone = v => v.replace(/[۰-۹]/g, c => c.charCodeAt(0) - 1776).replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/[\s-]/g, "").replace(/^(\+98|0098)/, "0");
+const questionSelect = () => el("select", {"aria-label":"سؤال امنیتی"}, QUESTIONS.map((q, i) => el("option", {value:String(i)}, q)));
+const ERRORS = {noq:"برای این شماره سؤال امنیتی ثبت نشده؛ به پشتیبانی پیام بده.", answer:"جواب درست نیست.", alocked:"جواب چند بار اشتباه شد؛ ۲۴ ساعت دیگه امتحان کن.",wrong:"شماره یا رمز اشتباهه.", exists:"با این شماره قبلاً ثبت‌نام شده. «ورود» رو بزن.", locked:"رمز چند بار اشتباه شد؛ ۱۵ دقیقه دیگه امتحان کن.", slow:"تلاش زیاد بود؛ فردا دوباره امتحان کن.", bad:"اطلاعات درست نیست.", code:"این شماره‌ی مدیره؛ کد مدیر رو هم بنویس.", network:"به سرور وصل نشد؛ اینترنت رو چک کن."};
 async function call(path, body) {
   const c = new AbortController(), timer = setTimeout(() => c.abort(), 15000), t = session()?.token;
   let r, j;
@@ -962,7 +971,7 @@ async function signedIn(res) {
   // things entered before signing in are added to the account
   const mine = localData(), theirs = res.data || {};
   const data = {h: [...(theirs.h || []), ...mine.h], fav: [...new Set([...(theirs.fav || []), ...mine.fav])], w: mine.w.usd || mine.w.irt ? mine.w : theirs.w || {}};
-  localStorage.setItem("arzino.s", JSON.stringify({token: res.token, name: res.name, phone: res.phone, admin: res.admin}));
+  localStorage.setItem("arzino.s", JSON.stringify({token: res.token, name: res.name, phone: res.phone, admin: res.admin, hasQ: res.hasQ}));
   putLocal(data); queueSync(); drawAccountButton(); render();
 }
 function drawAccountButton() {
@@ -982,7 +991,8 @@ function drawAccount(message = "") {
   const pass = el("input", {type:"password", autocomplete:reg ? "new-password" : "current-password", "aria-label":"رمز", dir:"ltr"});
   const code = el("input", {type:"password", "aria-label":"کد مدیر", dir:"ltr"});
   const codeRow = el("div", {hidden:true}, el("label", {}, "کد مدیر"), code);
-  const note = el("div", {class:"down", role:"status"}, message);
+  const question = questionSelect(), answer = el("input", {maxlength:60, autocomplete:"off", "aria-label":"جواب سؤال امنیتی"});
+  const note = el("div", {class:"down", role:"status"}, message || "");
   const submit = el("button", {type:"submit", class:"primary"}, reg ? "ثبت‌نام" : "ورود");
   dlg.replaceChildren(
     el("div", {class:"row"}, el("h2", {}, reg ? "ثبت‌نام" : "ورود"), closeButton()),
@@ -993,36 +1003,75 @@ function drawAccount(message = "") {
         if (reg && !name.value.trim()) return note.textContent = "اسمت رو بنویس.";
         if (!/^09\d{9}$/.test(p)) return note.textContent = "شماره باید مثل ۰۹۱۲۱۲۳۴۵۶۷ باشه.";
         if (pass.value.length < 8) return note.textContent = "رمز حداقل ۸ حرف یا عدد باشه.";
+        if (reg && normAnswer(answer.value).length < 2) return note.textContent = "جواب سؤال امنیتی رو بنویس.";
         submit.disabled = true; note.textContent = "یه لحظه…";
         try {
           const key = await deriveKey(p, pass.value);
-          await signedIn(await call(reg ? "/register" : "/login", {phone:p, key, name:name.value, code:code.value}));
+          const res = await call(reg ? "/register" : "/login", {phone:p, key, name:name.value, code:code.value});
+          await signedIn(res);
+          if (reg && !res.admin) await saveQuestion(key, +question.value, answer.value).catch(() => toast("سؤال امنیتی ذخیره نشد؛ از «حساب من» اضافه‌اش کن"));
           drawAccount(); toast("✓ خوش اومدی");
         } catch (err) { if (err.message === "code") codeRow.hidden = false; note.textContent = ERRORS[err.message] || "نشد؛ دوباره امتحان کن."; submit.disabled = false; }
       }},
       reg ? [el("label", {}, "اسمت"), name] : null,
       el("label", {}, "شماره موبایل"), phone,
-      el("label", {}, "رمز"), pass, codeRow, submit, note),
-    reg ? el("p", {class:"muted"}, "اسم و شماره‌ات رو مدیر سایت می‌بینه. رمز بانکی یا رمز جاهای دیگه‌ات رو اینجا نذار.") : forgotBox());
+      el("label", {}, "رمز"), pass, reg ? [el("label", {}, "سؤال امنیتی (اگه رمز یادت رفت)"), question, answer] : null, codeRow, submit, note),
+    reg ? el("p", {class:"muted"}, "اسم و شماره‌ات رو مدیر سایت می‌بینه. رمز بانکی یا رمز جاهای دیگه‌ات رو اینجا نذار.") : forgotBox(phone));
 }
 // what the owner wants shown under "support"; empty ones stay hidden
 const CONTACT = [["تلفن", "09197694055", v => "tel:" + v], ["تلگرام", "Amirali_saadatzade", v => "https://t.me/" + v], ["واتساپ", "", v => "https://wa.me/" + v], ["اینستاگرام", "", v => "https://instagram.com/" + v], ["آدرس", ""], ["ساعت پاسخ‌گویی", ""]];
-const ICONS = {wallet:"M17 7H5a1 1 0 0 1 0-2h11M4 6v12a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-2M16 13h.01", assets:"M5 19v-8M12 19V5M19 19v-6", support:"M4 5h16v11H9l-5 4Z", account:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21c1-5 15-5 16 0", admin:"M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6Z", out:"M10 5H5v14h5M14 8l4 4-4 4M18 12H9"};
-const TITLES = {wallet:"کیف پول آزمایشی", assets:"دارایی‌های من", support:"پشتیبانی و ارتباط", account:"حساب من", admin:"پنل مدیریت"};
+const ICONS = {consult:"M9 18h6M10 21h4M12 3a6 6 0 0 0-3 11v1h6v-1a6 6 0 0 0-3-11Z", wallet:"M17 7H5a1 1 0 0 1 0-2h11M4 6v12a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-2M16 13h.01", assets:"M5 19v-8M12 19V5M19 19v-6", support:"M4 5h16v11H9l-5 4Z", account:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21c1-5 15-5 16 0", admin:"M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6Z", out:"M10 5H5v14h5M14 8l4 4-4 4M18 12H9"};
+const TITLES = {consult:"مشاوره‌ی خرید", wallet:"کیف پول آزمایشی", assets:"دارایی‌های من", support:"پشتیبانی و ارتباط", account:"حساب من", admin:"پنل مدیریت"};
 let page = "";
 const icon = k => html(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg>`);
 const dateOf = t => showDay(dayOf(t));
-function forgotBox() {
-  const help = el("div", {class:"box", hidden:true},
-    el("p", {}, "برای گرفتن رمز جدید، با همون شماره‌ای که ثبت‌نام کردی به پشتیبانی پیام بده:"),
+async function saveQuestion(passKey, q, answer) {
+  await call("/security", {key:passKey, q, ans:await answerKey(session().phone, answer)});
+  localStorage.setItem("arzino.s", JSON.stringify({...session(), hasQ:true}));
+}
+function forgotBox(phoneField) {
+  const box = el("div", {class:"box", hidden:true}), note = el("div", {role:"status"});
+  const support = el("div", {class:"muted"}, "نشد؟ با همون شماره به پشتیبانی پیام بده:",
     CONTACT.filter(c => c[1] && c[2]).map(([label, value, link]) => el("div", {}, label + ": ", el("a", {href:link(value), target:"_blank", rel:"noopener"}, num(value)))));
-  return el("div", {}, el("button", {type:"button", onclick:() => { help.hidden = !help.hidden; }}, "رمزم رو فراموش کردم"), help);
+  const start = () => {
+    const phone = el("input", {type:"tel", inputmode:"numeric", "aria-label":"شماره‌ی حساب", dir:"ltr", value:phoneField.value});
+    box.replaceChildren(el("form", {onsubmit:async e => {
+        e.preventDefault();
+        const p = cleanPhone(phone.value);
+        try { ask(p, (await call("/forgot/question", {phone:p})).q); }
+        catch (err) { note.textContent = ERRORS[err.message] || "نشد؛ دوباره امتحان کن."; }
+      }}, el("label", {}, "شماره‌ای که باهاش ثبت‌نام کردی"), phone, el("button", {type:"submit"}, "ادامه")), note, support);
+  };
+  const ask = (p, q) => {
+    const answer = el("input", {autocomplete:"off", "aria-label":"جواب امنیتی"}), pass = el("input", {type:"password", autocomplete:"new-password", "aria-label":"رمز تازه", dir:"ltr"});
+    note.textContent = "";
+    box.replaceChildren(el("form", {onsubmit:async e => {
+        e.preventDefault();
+        if (pass.value.length < 8) return note.textContent = "رمز جدید حداقل ۸ حرف یا عدد باشه.";
+        note.textContent = "یه لحظه…";
+        try { await signedIn(await call("/forgot/reset", {phone:p, ans:await answerKey(p, answer.value), key:await deriveKey(p, pass.value)})); page = ""; drawAccount(); toast("✓ رمز عوض شد"); }
+        catch (err) { note.textContent = ERRORS[err.message] || "نشد؛ دوباره امتحان کن."; }
+      }}, el("b", {}, QUESTIONS[q]), answer, el("label", {}, "رمز جدید"), pass, el("button", {type:"submit", class:"primary"}, "عوض کردن رمز")), note, support);
+  };
+  return el("div", {}, el("button", {type:"button", onclick:() => { box.hidden = !box.hidden; if (!box.hidden) start(); }}, "رمزم رو فراموش کردم"), box);
+}
+function questionForm() {
+  const s = session(), q = questionSelect(), note = el("div", {role:"status"});
+  const answer = el("input", {maxlength:60, autocomplete:"off", "aria-label":"جواب سؤال امنیتی"}), pass = el("input", {type:"password", autocomplete:"current-password", "aria-label":"رمز حساب", dir:"ltr"});
+  return el("form", {class:"box", onsubmit:async e => {
+      e.preventDefault();
+      if (normAnswer(answer.value).length < 2) return note.textContent = "جواب رو بنویس.";
+      note.textContent = "یه لحظه…";
+      try { await saveQuestion(await deriveKey(s.phone, pass.value), +q.value, answer.value); pass.value = answer.value = ""; note.textContent = "✓ سؤال امنیتی ذخیره شد."; }
+      catch (err) { note.textContent = err.message === "wrong" ? "رمز اشتباهه." : ERRORS[err.message] || "ذخیره نشد."; }
+    }},
+    el("h2", {}, s.hasQ ? "عوض کردن سؤال امنیتی" : "سؤال امنیتی اضافه کن"), q, el("label", {}, "جواب"), answer, el("label", {}, "رمز حسابت"), pass, el("button", {type:"submit", class:"primary"}, "ذخیره"), note);
 }
 function drawPanel(s, message) {
   const dlg = $("#acc"), open = p => { page = p; drawAccount(); };
   const note = message ? el("div", {class:"box", role:"status"}, message) : "";
   if (page) {
-    const views = {wallet:() => walletBox(), assets:assetsBox, support:supportBox, account:accountBox, admin:adminBox};
+    const views = {consult:consultBox, wallet:() => walletBox(), assets:assetsBox, support:supportBox, account:accountBox, admin:adminBox};
     dlg.replaceChildren(el("div", {class:"row"}, el("button", {onclick:() => open("")}, "‹ برگشت"), closeButton()), el("h2", {}, TITLES[page]), note, views[page]());
     return;
   }
@@ -1030,8 +1079,9 @@ function drawPanel(s, message) {
   dlg.replaceChildren(
     el("div", {class:"profile"}, el("div", {class:"avatar", "aria-hidden":"true"}, s.name.trim()[0] || "؟"), el("div", {}, el("h2", {}, s.name), el("div", {class:"muted"}, num(s.phone))), closeButton()),
     note,
+    !s.admin && s.hasQ === false ? el("button", {class:"box", onclick:() => open("account")}, "برای بازیابی رمز، سؤال امنیتی اضافه کن") : "",
     el("nav", {class:"menu", "aria-label":"منوی کاربر"},
-      ["wallet", "assets", "support", "account"].map(k => item(k, TITLES[k], () => open(k))),
+      ["consult", "wallet", "assets", "support", "account"].map(k => item(k, TITLES[k], () => open(k))),
       s.admin ? item("admin", TITLES.admin, () => open("admin")) : null,
       item("out", "خروج از حساب", async () => { await pushData(); await call("/logout", {}).catch(() => {}); signOut(); dlg.close(); toast("خارج شدی"); }, "out")));
 }
@@ -1046,13 +1096,42 @@ function assetsBox() {
     rows.length ? [el("div", {class:"big"}, toman(value)), el("div", {}, "تغییر از دیروز: ", signed(delta), " تومان"), ...rows] : el("p", {class:"muted"}, "هنوز خریدی ثبت نکردی."),
     el("button", {class:"primary", onclick:() => { $("#acc").close(); go("mine"); }}, rows.length ? "مدیریت دارایی" : "ثبت اولین خرید"));
 }
+const ADVICE = "[مشاوره خرید]";
+function consultBox() {
+  const list = el("div", {}, el("p", {class:"muted"}, "در حال دریافت…"));
+  const what = el("select", {"aria-label":"چی می‌خوای بخری"}, ["دلار", "طلا", "سکه", "ارز دیجیتال", "یه چیز دیگه"].map(v => el("option", {value:v}, v)));
+  const budget = el("input", {maxlength:40, "aria-label":"بودجه", placeholder:"اختیاری، مثلاً ۵۰ میلیون"});
+  const text = el("textarea", {maxlength:700, "aria-label":"سؤال مشاوره", placeholder:"سؤالت رو بنویس"});
+  const load = async () => {
+    try {
+      const items = (await call("/messages")).list.filter(m => m.text.startsWith(ADVICE));
+      list.replaceChildren(...(items.length ? items.map(m => el("div", {class:"user"}, el("div", {style:"white-space:pre-line"}, m.text.slice(ADVICE.length).trim()), el("div", {class:"muted"}, dateOf(m.created)), m.reply ? el("div", {class:"box", style:"white-space:pre-line"}, el("b", {}, "پاسخ: "), m.reply) : el("div", {class:"muted"}, "در انتظار پاسخ"))) : [el("p", {class:"muted"}, "هنوز درخواستی نداری.")]));
+    } catch (e) { list.replaceChildren(el("p", {class:"down"}, ERRORS[e.message] || "دریافت نشد.")); }
+  };
+  const send = el("button", {class:"primary", onclick:async () => {
+    if (!text.value.trim()) return toast("سؤالت رو بنویس");
+    send.disabled = true;
+    try { await call("/message", {text:ADVICE + "\nمی‌خوام بخرم: " + what.value + (budget.value.trim() ? "\nبودجه: " + budget.value.trim() : "") + "\n" + text.value.trim()}); text.value = budget.value = ""; toast("✓ درخواستت فرستاده شد"); await load(); }
+    catch (e) { toast(ERRORS[e.message] || "فرستاده نشد"); }
+    send.disabled = false;
+  }}, "فرستادن درخواست");
+  load();
+  return el("div", {},
+    el("p", {class:"muted"}, "پاسخ‌ها فوری نیستن. راهنمایی کلیه و توصیه‌ی قطعی خرید یا فروش نیست؛ تصمیم و مسئولیتش با خودته."),
+    el("div", {class:"box form"}, el("label", {}, "چی می‌خوای بخری؟"), what, el("label", {}, "بودجه"), budget, text, send),
+    el("div", {class:"box"}, el("h2", {}, "درخواست‌های من"), list));
+}
+function openConsult() {
+  mode = "login"; page = session() ? "consult" : "";
+  drawAccount(session() ? "" : "برای مشاوره اول وارد شو یا ثبت‌نام کن."); $("#acc").showModal();
+}
 function supportBox() {
   const list = el("div", {}, el("p", {class:"muted"}, "در حال دریافت پیام‌ها…"));
   const text = el("textarea", {maxlength:1000, "aria-label":"پیام", placeholder:"سؤال یا مشکلت رو بنویس"});
   const load = async () => {
     try {
       const {list: items} = await call("/messages");
-      list.replaceChildren(...items.map(m => el("div", {class:"user"}, el("div", {}, m.text), el("div", {class:"muted"}, dateOf(m.created)), m.reply ? el("div", {class:"box"}, el("b", {}, "پاسخ: "), m.reply) : el("div", {class:"muted"}, "هنوز پاسخ داده نشده"))));
+      list.replaceChildren(...items.filter(m => !m.text.startsWith(ADVICE)).map(m => el("div", {class:"user"}, el("div", {}, m.text), el("div", {class:"muted"}, dateOf(m.created)), m.reply ? el("div", {class:"box"}, el("b", {}, "پاسخ: "), m.reply) : el("div", {class:"muted"}, "هنوز پاسخ داده نشده"))));
     } catch (e) { list.replaceChildren(el("p", {class:"down"}, ERRORS[e.message] || "پیام‌ها دریافت نشد.")); }
   };
   const send = el("button", {class:"primary", onclick:async () => {
@@ -1080,13 +1159,14 @@ function accountBox() {
         catch (err) { note.textContent = err.message === "wrong" ? "رمز فعلی اشتباهه." : ERRORS[err.message] || "عوض نشد."; }
       }},
       el("h2", {}, "عوض کردن رمز"), el("label", {}, "رمز فعلی"), old, el("label", {}, "رمز جدید"), next, el("button", {type:"submit", class:"primary"}, "ثبت رمز جدید"), note),
+    s.admin ? "" : questionForm(),
     !s.admin ? el("button", {class:"down", onclick:async () => { if (!confirm("حسابت و همه‌ی اطلاعاتش پاک بشه؟")) return; try { await call("/delete", {}); signOut(); $("#acc").close(); toast("حساب پاک شد"); } catch (e) { drawAccount(ERRORS[e.message] || "پاک نشد."); } }}, "حذف حساب") : "");
 }
 function adminMessages() {
   const box = el("div", {class:"box"}, el("h2", {}, "پیام‌های کاربران"));
   call("/admin/messages").then(({list}) => box.append(...(list.length ? list.map(m => {
     const answer = el("textarea", {maxlength:1000, "aria-label":"پاسخ", placeholder:"پاسخ تو"}, m.reply || "");
-    return el("div", {class:"user"}, el("b", {}, m.name), el("div", {class:"muted"}, num(m.phone), " • " + dateOf(m.created)), el("div", {}, m.text), answer,
+    return el("div", {class:"user"}, el("b", {}, m.name), el("div", {class:"muted"}, num(m.phone), " • " + dateOf(m.created)), el("div", {style:"white-space:pre-line"}, m.text), answer,
       el("button", {onclick:async () => { try { await call("/admin/reply", {id:m.id, reply:answer.value}); toast("✓ پاسخ ثبت شد"); } catch (e) { toast(ERRORS[e.message] || "ثبت نشد"); } }}, "ثبت پاسخ"));
   }) : [el("p", {class:"muted"}, "پیامی نیست.")]))).catch(() => box.append(el("p", {class:"down"}, "پیام‌ها دریافت نشد.")));
   return box;
@@ -1126,7 +1206,7 @@ async function startAccounts() {
     if (localStorage.getItem("arzino.dirty")) await pushData();
     const me = await call("/me");
     if (!localStorage.getItem("arzino.dirty")) putLocal(me.data);
-    localStorage.setItem("arzino.s", JSON.stringify({...session(), name:me.name, admin:me.admin}));
+    localStorage.setItem("arzino.s", JSON.stringify({...session(), name:me.name, admin:me.admin, hasQ:me.hasQ}));
     render();
   } catch {}
 }
