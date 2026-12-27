@@ -154,6 +154,8 @@ html[data-theme=dark]{color-scheme:dark;--page:#0d1220;--card:#161d30;--ink:#e8e
 [data-theme=dark] button.item-main:hover,[data-theme=dark] button.tile:hover{background:#1d2640}
 [data-theme=dark] #toast{color:var(--page)}
 @media (max-width:520px){header{gap:5px;flex-wrap:nowrap}.brand{gap:7px;min-width:0}.brand>div{min-width:0}.logo{width:34px;height:34px}h1{font-size:18px}#updated{font-size:11px;line-height:1.5}#theme,#account,#refresh{padding:7px 8px;flex:none}#account{margin-inline-start:0}}
+#get{display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border-radius:10px;background:#f2b84b;border-color:#f2b84b;color:#14213d}#get[hidden]{display:none}
+#get svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #theme{display:flex;align-items:center}#theme svg{width:18px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 #account{order:-1;margin:0;max-width:none}
@@ -182,6 +184,7 @@ html[data-theme=dark]{color-scheme:dark;--page:#0d1220;--card:#161d30;--ink:#e8e
     </div>
     <nav id="tabs" aria-label="بخش‌ها"></nav>
     <button id="account" hidden></button>
+    <button id="get" type="button" aria-label="دانلود و نصب ارزینو" title="دانلود ارزینو" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
     <button id="theme" type="button"></button>
     <button id="refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v5h-5"/></svg><span>به‌روزرسانی</span></button>
   </header>
@@ -535,6 +538,8 @@ function drawInstall(kind) {
 function openInstall() { if ($("#acc").open) $("#acc").close(); drawInstall(isIOS() ? "ios" : "android"); $("#install").showModal(); }
 $("#install").addEventListener("click", e => { const r = $("#install").getBoundingClientRect(); if (e.target === $("#install") && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) $("#install").close(); });
 const installCard = () => installed() ? null : el("section", {class:"box row"}, el("div", {}, el("h2", {}, "ارزینو روی گوشیت"), el("div", {class:"muted"}, "مثل یه برنامه، با یه لمس باز می‌شه")), el("button", {class:"primary", onclick:openInstall}, "نصب ارزینو"));
+$("#get").hidden = installed();
+$("#get").onclick = openInstall;
 const consultCard = () => api() ? el("section", {class:"box row"}, el("div", {}, el("h2", {}, "مشاوره‌ی خرید"), el("div", {class:"muted"}, "سؤالت رو بپرس، جوابش رو تو حسابت ببین")), el("button", {class:"primary", onclick:() => openConsult()}, "درخواست مشاوره")) : null;
 function homeView() {
   const r = analyze("usd");
