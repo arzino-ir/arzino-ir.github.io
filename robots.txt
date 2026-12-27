@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://arzino-ir.github.io/sitemap.xml
