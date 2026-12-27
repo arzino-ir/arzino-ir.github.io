@@ -990,8 +990,24 @@ const QUESTIONS = ["اسم اولین معلمت چی بود؟", "اسم دوس�
 const normAnswer = a => a.replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/[۰-۹]/g, c => c.charCodeAt(0) - 1776).replace(/[\s\u200c]/g, "").toLowerCase();
 const answerKey = (phone, a) => deriveKey(phone + ":answer", normAnswer(a));
 const cleanPhone = v => v.replace(/[۰-۹]/g, c => c.charCodeAt(0) - 1776).replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/[\s-]/g, "").replace(/^(\+98|0098)/, "0");
-const questionSelect = () => el("select", {"aria-label":"سؤال امنیتی"}, QUESTIONS.map((q, i) => el("option", {value:String(i)}, q)));
-const ERRORS = {noq:"برای این شماره سؤال امنیتی ثبت نشده؛ به پشتیبانی پیام بده.", answer:"جواب درست نیست.", alocked:"جواب چند بار اشتباه شد؛ ۲۴ ساعت دیگه امتحان کن.",wrong:"شماره یا رمز اشتباهه.", exists:"با این شماره قبلاً ثبت‌نام شده. «ورود» رو بزن.", locked:"رمز چند بار اشتباه شد؛ ۱۵ دقیقه دیگه امتحان کن.", slow:"تلاش زیاد بود؛ فردا دوباره امتحان کن.", bad:"اطلاعات درست نیست.", code:"این شماره‌ی مدیره؛ کد مدیر رو هم بنویس.", network:"به سرور وصل نشد؛ اینترنت رو چک کن."};
+// three security questions; recovery asks two of them
+function securityFields() {
+  const rows = [0, 1, 2].map(n => ({
+    q: el("select", {"aria-label":"سؤال امنیتی " + fa(n + 1)}, QUESTIONS.map((q, i) => el("option", {value:String(i), selected:i === n}, q))),
+    a: el("input", {maxlength:60, autocomplete:"off", "aria-label":"جواب سؤال " + fa(n + 1), placeholder:"جواب"})}));
+  return {
+    nodes: rows.flatMap((r, n) => [el("label", {}, "سؤال " + fa(n + 1)), r.q, r.a]),
+    problem: () => new Set(rows.map(r => r.q.value)).size < 3 ? "سه تا سؤال متفاوت انتخاب کن." : rows.some(r => normAnswer(r.a.value).length < 2) ? "جواب هر سه سؤال رو بنویس." : "",
+    values: () => rows.map(r => ({q:+r.q.value, answer:r.a.value})),
+    clear: () => rows.forEach(r => r.a.value = "")};
+}
+async function saveQuestions(passKey, list) {
+  const items = [];
+  for (const x of list) items.push({q:x.q, ans:await answerKey(session().phone, x.answer)});
+  await call("/security", {key:passKey, items});
+  localStorage.setItem("arzino.s", JSON.stringify({...session(), hasQ:true}));
+}
+const ERRORS = {noq:"برای این شماره سؤال‌های امنیتی ثبت نشده؛ به پشتیبانی پیام بده.", answer:"جواب درست نیست.", alocked:"جواب چند بار اشتباه شد؛ ۲۴ ساعت دیگه امتحان کن.",wrong:"شماره یا رمز اشتباهه.", exists:"با این شماره قبلاً ثبت‌نام شده. «ورود» رو بزن.", locked:"رمز چند بار اشتباه شد؛ ۱۵ دقیقه دیگه امتحان کن.", slow:"تلاش زیاد بود؛ فردا دوباره امتحان کن.", bad:"اطلاعات درست نیست.", code:"این شماره‌ی مدیره؛ کد مدیر رو هم بنویس.", network:"به سرور وصل نشد؛ اینترنت رو چک کن."};
 async function call(path, body) {
   const c = new AbortController(), timer = setTimeout(() => c.abort(), 15000), t = session()?.token;
   let r, j;
@@ -1058,7 +1074,8 @@ function drawAccount(message = "") {
   const pass = el("input", {type:"password", name:"password", id:"login-pass", autocomplete:reg ? "new-password" : "current-password", "aria-label":"رمز", dir:"ltr"});
   const code = el("input", {type:"password", autocomplete:"off", "aria-label":"کد مدیر", dir:"ltr"});
   const codeRow = el("div", {hidden:true}, el("label", {}, "کد مدیر"), code);
-  const question = questionSelect(), answer = el("input", {maxlength:60, autocomplete:"off", "aria-label":"جواب سؤال امنیتی"});
+  if (mode === "forgot") return dlg.replaceChildren(...forgotScreen());
+  const security = securityFields();
   const note = el("div", {class:"down", role:"status"}, message || "");
   const submit = el("button", {type:"submit", class:"primary"}, reg ? "ثبت‌نام" : "ورود");
   dlg.replaceChildren(
@@ -1070,21 +1087,21 @@ function drawAccount(message = "") {
         if (reg && !name.value.trim()) return note.textContent = "اسمت رو بنویس.";
         if (!/^09\d{9}$/.test(p)) return note.textContent = "شماره باید مثل ۰۹۱۲۱۲۳۴۵۶۷ باشه.";
         if (pass.value.length < 8) return note.textContent = "رمز حداقل ۸ حرف یا عدد باشه.";
-        if (reg && normAnswer(answer.value).length < 2) return note.textContent = "جواب سؤال امنیتی رو بنویس.";
+        if (reg && security.problem()) return note.textContent = security.problem();
         submit.disabled = true; note.textContent = "یه لحظه…";
         try {
           const key = await deriveKey(p, pass.value);
           const res = await call(reg ? "/register" : "/login", {phone:p, key, name:name.value, code:code.value});
           await signedIn(res);
           savePassword(p, pass.value, res.name);
-          if (reg && !res.admin) await saveQuestion(key, +question.value, answer.value).catch(() => toast("سؤال امنیتی ذخیره نشد؛ از «حساب من» اضافه‌اش کن"));
+          if (reg && !res.admin) await saveQuestions(key, security.values()).catch(() => toast("سؤال‌های امنیتی ذخیره نشد؛ از «حساب من» اضافه‌اش کن"));
           drawAccount(); toast("✓ خوش اومدی");
         } catch (err) { if (err.message === "code") codeRow.hidden = false; note.textContent = ERRORS[err.message] || "نشد؛ دوباره امتحان کن."; submit.disabled = false; }
       }},
       reg ? [el("label", {}, "اسمت"), name] : null,
       el("label", {}, "شماره موبایل"), phone,
-      el("label", {}, "رمز"), pass, reg ? [el("label", {}, "سؤال امنیتی (اگه رمز یادت رفت)"), question, answer] : null, codeRow, submit, note),
-    reg ? el("p", {class:"muted"}, "اسم و شماره‌ات رو مدیر سایت می‌بینه. رمز بانکی یا رمز جاهای دیگه‌ات رو اینجا نذار.") : forgotBox(phone));
+      el("label", {}, "رمز"), pass, reg ? [el("p", {class:"muted"}, "سه سؤال امنیتی؛ اگه رمزت یادت بره دو تاشون رو ازت می‌پرسیم."), ...security.nodes] : null, codeRow, submit, note),
+    reg ? el("p", {class:"muted"}, "اسم و شماره‌ات رو مدیر سایت می‌بینه. رمز بانکی یا رمز جاهای دیگه‌ات رو اینجا نذار.") : el("button", {type:"button", onclick:() => { forgotPhone = phone.value; mode = "forgot"; drawAccount(); $("#acc").scrollTop = 0; }}, "رمزم رو فراموش کردم"));
 }
 // what the owner wants shown under "support"; empty ones stay hidden
 const CONTACT = [["تلفن", "09197694055", v => "tel:" + v], ["تلگرام", "Amirali_saadatzade", v => "https://t.me/" + v], ["واتساپ", "", v => "https://wa.me/" + v], ["اینستاگرام", "", v => "https://instagram.com/" + v], ["آدرس", ""], ["ساعت پاسخ‌گویی", ""]];
@@ -1093,11 +1110,6 @@ const TITLES = {consult:"مشاوره‌ی خرید", wallet:"کیف پول آز
 let page = "";
 const icon = k => html(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg>`);
 const dateOf = t => showDay(dayOf(t));
-async function saveQuestion(passKey, q, answer) {
-  await call("/security", {key:passKey, q, ans:await answerKey(session().phone, answer)});
-  localStorage.setItem("arzino.s", JSON.stringify({...session(), hasQ:true}));
-}
-// lets the phone's password manager (iCloud Passwords, Google, Samsung Pass) offer to remember the sign-in
 function savePassword(phone, password, name) {
   try {
     if (window.ArzinoApp) window.ArzinoApp.savePassword?.();
@@ -1106,43 +1118,49 @@ function savePassword(phone, password, name) {
 }
 // password managers need to see which account a new password belongs to
 const usernameField = phone => el("input", {type:"text", name:"username", autocomplete:"username", value:phone, readonly:true, tabindex:"-1", "aria-hidden":"true", class:"sr-user"});
-function forgotBox(phoneField) {
-  const box = el("div", {class:"box", hidden:true}), note = el("div", {role:"status"});
+let forgotPhone = "";
+function forgotScreen() {
+  const body = el("div", {class:"box"}), note = el("div", {class:"down", role:"status"});
   const support = el("div", {class:"muted"}, "نشد؟ با همون شماره به پشتیبانی پیام بده:",
     CONTACT.filter(c => c[1] && c[2]).map(([label, value, link]) => el("div", {}, label + ": ", el("a", {href:link(value), target:"_blank", rel:"noopener"}, num(value)))));
-  const start = () => {
-    const phone = el("input", {type:"tel", inputmode:"numeric", "aria-label":"شماره‌ی حساب", dir:"ltr", value:phoneField.value});
-    box.replaceChildren(el("form", {onsubmit:async e => {
-        e.preventDefault();
-        const p = cleanPhone(phone.value);
-        try { ask(p, (await call("/forgot/question", {phone:p})).q); }
-        catch (err) { note.textContent = ERRORS[err.message] || "نشد؛ دوباره امتحان کن."; }
-      }}, el("label", {}, "شماره‌ای که باهاش ثبت‌نام کردی"), phone, el("button", {type:"submit"}, "ادامه")), note, support);
-  };
-  const ask = (p, q) => {
-    const answer = el("input", {autocomplete:"off", "aria-label":"جواب امنیتی"}), pass = el("input", {type:"password", autocomplete:"new-password", "aria-label":"رمز تازه", dir:"ltr"});
+  const phone = el("input", {type:"tel", inputmode:"numeric", name:"username", autocomplete:"username", "aria-label":"شماره‌ی حساب", dir:"ltr", value:forgotPhone});
+  const ask = (p, qs) => {
+    const answers = qs.map((q, n) => el("input", {maxlength:60, autocomplete:"off", "aria-label":"جواب امنیتی " + fa(n + 1)}));
+    const pass = el("input", {type:"password", name:"password", autocomplete:"new-password", "aria-label":"رمز تازه", dir:"ltr"});
     note.textContent = "";
-    box.replaceChildren(el("form", {onsubmit:async e => {
+    body.replaceChildren(el("form", {onsubmit:async e => {
         e.preventDefault();
         if (pass.value.length < 8) return note.textContent = "رمز جدید حداقل ۸ حرف یا عدد باشه.";
         note.textContent = "یه لحظه…";
-        try { const res = await call("/forgot/reset", {phone:p, ans:await answerKey(p, answer.value), key:await deriveKey(p, pass.value)}); await signedIn(res); savePassword(p, pass.value, res.name); page = ""; drawAccount(); toast("✓ رمز عوض شد"); }
-        catch (err) { note.textContent = ERRORS[err.message] || "نشد؛ دوباره امتحان کن."; }
-      }}, usernameField(p), el("b", {}, QUESTIONS[q]), answer, el("label", {}, "رمز جدید"), pass, el("button", {type:"submit", class:"primary"}, "عوض کردن رمز")), note, support);
+        try {
+          const keys = [];
+          for (const a of answers) keys.push(await answerKey(p, a.value));
+          const res = await call("/forgot/reset", {phone:p, answers:keys, key:await deriveKey(p, pass.value)});
+          mode = "login"; page = ""; await signedIn(res); savePassword(p, pass.value, res.name); drawAccount(); toast("✓ رمز عوض شد");
+        } catch (err) { note.textContent = ERRORS[err.message] || "نشد؛ دوباره امتحان کن."; }
+      }}, usernameField(p), qs.flatMap((q, n) => [el("label", {}, QUESTIONS[q]), answers[n]]), el("label", {}, "رمز جدید"), pass, el("button", {type:"submit", class:"primary"}, "عوض کردن رمز")), note, support);
+    answers[0].focus();
   };
-  return el("div", {}, el("button", {type:"button", onclick:() => { box.hidden = !box.hidden; if (!box.hidden) start(); }}, "رمزم رو فراموش کردم"), box);
+  body.replaceChildren(el("form", {onsubmit:async e => {
+      e.preventDefault();
+      const p = cleanPhone(phone.value);
+      note.textContent = "یه لحظه…";
+      try { ask(p, (await call("/forgot/question", {phone:p})).qs); }
+      catch (err) { note.textContent = ERRORS[err.message] || "نشد؛ دوباره امتحان کن."; }
+    }}, el("label", {}, "شماره‌ای که باهاش ثبت‌نام کردی"), phone, el("button", {type:"submit", class:"primary"}, "ادامه")), note, support);
+  return [el("div", {class:"row"}, el("button", {type:"button", onclick:() => { mode = "login"; drawAccount(); }}, "‹ برگشت"), closeButton()), el("h2", {}, "فراموشی رمز"), body];
 }
 function questionForm() {
-  const s = session(), q = questionSelect(), note = el("div", {role:"status"});
-  const answer = el("input", {maxlength:60, autocomplete:"off", "aria-label":"جواب سؤال امنیتی"}), pass = el("input", {type:"password", autocomplete:"current-password", "aria-label":"رمز حساب", dir:"ltr"});
+  const s = session(), security = securityFields(), note = el("div", {role:"status"});
+  const pass = el("input", {type:"password", autocomplete:"current-password", "aria-label":"رمز حساب", dir:"ltr"});
   return el("form", {class:"box", onsubmit:async e => {
       e.preventDefault();
-      if (normAnswer(answer.value).length < 2) return note.textContent = "جواب رو بنویس.";
+      if (security.problem()) return note.textContent = security.problem();
       note.textContent = "یه لحظه…";
-      try { await saveQuestion(await deriveKey(s.phone, pass.value), +q.value, answer.value); pass.value = answer.value = ""; note.textContent = "✓ سؤال امنیتی ذخیره شد."; }
+      try { await saveQuestions(await deriveKey(s.phone, pass.value), security.values()); pass.value = ""; security.clear(); note.textContent = "✓ سؤال‌های امنیتی ذخیره شد."; }
       catch (err) { note.textContent = err.message === "wrong" ? "رمز اشتباهه." : ERRORS[err.message] || "ذخیره نشد."; }
     }},
-    el("h2", {}, s.hasQ ? "عوض کردن سؤال امنیتی" : "سؤال امنیتی اضافه کن"), q, el("label", {}, "جواب"), answer, el("label", {}, "رمز حسابت"), pass, el("button", {type:"submit", class:"primary"}, "ذخیره"), note);
+    el("h2", {}, s.hasQ ? "عوض کردن سؤال‌های امنیتی" : "سه سؤال امنیتی اضافه کن"), usernameField(s.phone), security.nodes, el("label", {}, "رمز حسابت"), pass, el("button", {type:"submit", class:"primary"}, "ذخیره"), note);
 }
 function drawPanel(s, message) {
   const dlg = $("#acc"), open = p => { page = p; drawAccount(); };
@@ -1156,7 +1174,7 @@ function drawPanel(s, message) {
   dlg.replaceChildren(
     el("div", {class:"profile"}, el("div", {class:"avatar", "aria-hidden":"true"}, s.name.trim()[0] || "؟"), el("div", {}, el("h2", {}, s.name), el("div", {class:"muted"}, num(s.phone))), closeButton()),
     note,
-    !s.admin && s.hasQ === false ? el("button", {class:"box", onclick:() => open("account")}, "برای بازیابی رمز، سؤال امنیتی اضافه کن") : "",
+    !s.admin && s.hasQ === false ? el("button", {class:"box", onclick:() => open("account")}, "برای بازیابی رمز، سه سؤال امنیتی اضافه کن") : "",
     el("nav", {class:"menu", "aria-label":"منوی کاربر"},
       ["consult", "wallet", "assets", "support", "account"].map(k => item(k, TITLES[k], () => open(k))),
       s.admin ? item("admin", TITLES.admin, () => open("admin")) : null,

@@ -7,7 +7,7 @@ let ready = false;
 async function setup(db) {
   if (ready) return;
   await db.batch([
-    "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, phone TEXT UNIQUE NOT NULL, name TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}', created INTEGER NOT NULL, seen INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0, locked INTEGER NOT NULL DEFAULT 0, secq INTEGER, secsalt TEXT, sechash TEXT, afails INTEGER NOT NULL DEFAULT 0, alocked INTEGER NOT NULL DEFAULT 0)",
+    "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, phone TEXT UNIQUE NOT NULL, name TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}', created INTEGER NOT NULL, seen INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0, locked INTEGER NOT NULL DEFAULT 0, secq INTEGER, secsalt TEXT, sechash TEXT, afails INTEGER NOT NULL DEFAULT 0, alocked INTEGER NOT NULL DEFAULT 0, sec TEXT, pick TEXT, pickat INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user INTEGER NOT NULL, expires INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS visits(day TEXT PRIMARY KEY, n INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS hits(k TEXT PRIMARY KEY, n INTEGER NOT NULL)",
@@ -56,7 +56,7 @@ async function record(env, req, body) {
     env.DB.prepare("INSERT INTO log(ts,vid,user,device,browser,country,src) VALUES(?,?,?,?,?,?,?)")
       .bind(now, vid, u ? u.user : null, deviceOf(ua), browserOf(ua), String(req.cf?.country || ""), String(body.src || "").slice(0, 60))]);
 }
-const profile = (env, u) => ({name: u.name, phone: u.phone, admin: isAdmin(env, u), hasQ: u.secq != null, data: JSON.parse(u.data)});
+const profile = (env, u) => ({name: u.name, phone: u.phone, admin: isAdmin(env, u), hasQ: u.sec != null, data: JSON.parse(u.data)});
 async function auth(env, req) {
   const token = (req.headers.get("Authorization") || "").replace("Bearer ", "");
   const u = token && await env.DB.prepare("SELECT u.* FROM users u JOIN sessions s ON s.user=u.id WHERE s.token=? AND s.expires>?").bind(await sha(token), Date.now()).first();
@@ -110,36 +110,49 @@ async function handle(req, env) {
   if (post && path === "/forgot/question") {
     await limit(env, req, "question", 20);
     const u = isPhone(body.phone) && await env.DB.prepare("SELECT * FROM users WHERE phone=?").bind(body.phone).first();
-    if (!u || u.secq == null || isAdmin(env, u)) throw new Fail(404, "noq");
-    return {q: u.secq};
+    if (!u || !u.sec || isAdmin(env, u)) throw new Fail(404, "noq");
+    const items = JSON.parse(u.sec);
+    // two of the three, chosen at random and then kept for a day, so asking again doesn't change them
+    let pick = u.pick && u.pickat > Date.now() - DAY ? JSON.parse(u.pick) : null;
+    if (!pick) {
+      const skip = crypto.getRandomValues(new Uint8Array(1))[0] % 3;
+      pick = [0, 1, 2].filter(i => i !== skip);
+      await env.DB.prepare("UPDATE users SET pick=?, pickat=? WHERE id=?").bind(JSON.stringify(pick), Date.now(), u.id).run();
+    }
+    return {qs: pick.map(i => items[i].q)};
   }
   if (post && path === "/forgot/reset") {
     await limit(env, req, "reset", 10);
-    const {phone, ans, key} = body;
-    if (!isPhone(phone) || !isKey(ans) || !isKey(key)) throw new Fail(400, "bad");
+    const {phone, answers, key} = body;
+    if (!isPhone(phone) || !Array.isArray(answers) || answers.length !== 2 || !answers.every(isKey) || !isKey(key)) throw new Fail(400, "bad");
     const u = await env.DB.prepare("SELECT * FROM users WHERE phone=?").bind(phone).first();
-    if (!u || u.secq == null || isAdmin(env, u)) throw new Fail(404, "noq");
+    if (!u || !u.sec || !u.pick || isAdmin(env, u)) throw new Fail(404, "noq");
     if (u.alocked > Date.now()) throw new Fail(429, "alocked");
-    if (await sha(u.secsalt + ans) !== u.sechash) {
+    const items = JSON.parse(u.sec), pick = JSON.parse(u.pick);
+    let right = 0;
+    for (let n = 0; n < 2; n++) if (await sha(items[pick[n]].salt + answers[n]) === items[pick[n]].hash) right++;
+    if (right < 2) {
       const n = u.afails + 1;
       await env.DB.prepare("UPDATE users SET afails=?, alocked=? WHERE id=?").bind(n % 5, n >= 5 ? Date.now() + DAY : 0, u.id).run();
       throw new Fail(401, "answer");
     }
     const salt = rand(16);
     await env.DB.batch([
-      env.DB.prepare("UPDATE users SET salt=?, hash=?, fails=0, locked=0, afails=0, alocked=0, seen=? WHERE id=?").bind(salt, await sha(salt + key), Date.now(), u.id),
+      env.DB.prepare("UPDATE users SET salt=?, hash=?, fails=0, locked=0, afails=0, alocked=0, pick=NULL, seen=? WHERE id=?").bind(salt, await sha(salt + key), Date.now(), u.id),
       env.DB.prepare("DELETE FROM sessions WHERE user=?").bind(u.id)]);
-    return newSession(env, u);
+    return newSession(env, {...u, pick: null});
   }
 
   const {u, token} = await auth(env, req);
   if (post && path === "/security") {
     await limit(env, req, "security", 10);
-    const {key, q, ans} = body;
-    if (isAdmin(env, u) || !isKey(key) || !isKey(ans) || ![0, 1, 2, 3, 4].includes(q)) throw new Fail(400, "bad");
+    const {key, items} = body;
+    if (isAdmin(env, u) || !isKey(key) || !Array.isArray(items) || items.length !== 3
+      || !items.every(x => x && [0, 1, 2, 3, 4].includes(x.q) && isKey(x.ans)) || new Set(items.map(x => x.q)).size !== 3) throw new Fail(400, "bad");
     if (await sha(u.salt + key) !== u.hash) throw new Fail(403, "wrong");
-    const salt = rand(16);
-    await env.DB.prepare("UPDATE users SET secq=?, secsalt=?, sechash=?, afails=0, alocked=0 WHERE id=?").bind(q, salt, await sha(salt + ans), u.id).run();
+    const sec = [];
+    for (const {q, ans} of items) { const salt = rand(16); sec.push({q, salt, hash: await sha(salt + ans)}); }
+    await env.DB.prepare("UPDATE users SET sec=?, pick=NULL, secq=NULL, secsalt=NULL, sechash=NULL, afails=0, alocked=0 WHERE id=?").bind(JSON.stringify(sec), u.id).run();
     return {ok: true};
   }
   if (path === "/me") {
