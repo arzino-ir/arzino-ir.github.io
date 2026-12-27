@@ -141,7 +141,7 @@ button{transition:transform .12s,background-color .2s}button:active{transform:sc
 .menu svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.menu span{flex:1}.menu button.out{color:var(--down)}
 textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;width:100%;min-height:80px;resize:vertical}.wallet input{width:100%}
 .user{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:6px}
-.about{margin-top:18px}.about details{border-top:1px solid var(--line);padding:10px 0}.about summary{cursor:pointer;font-weight:700}.about p{color:var(--muted,#5a6480);margin-top:6px}
+.about{margin-top:18px}.about details{border-top:1px solid var(--line);padding:10px 0}.about summary{cursor:pointer;font-weight:700}.about p{color:var(--ink2);margin-top:6px}
 html[data-theme=dark]{color-scheme:dark;--page:#0d1220;--card:#161d30;--ink:#e8ecf6;--ink2:#9aa5c2;--line:#2a3450;--grid:#222b44;--gold:#f2b84b;--gold-ink:#f7d28a;--gold-soft:#3a3019;--up:#52d48c;--down:#ff8a80;--s1:#7aa5f5;--s2:#f0a04b;--s3:#3ccfae}
 :where([data-theme=dark]) button.primary,:where([data-theme=dark]) button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#1b1503}
 :where([data-theme=dark]) .star[aria-pressed=true]{background:none;color:var(--gold)}
@@ -149,7 +149,8 @@ html[data-theme=dark]{color-scheme:dark;--page:#0d1220;--card:#161d30;--ink:#e8e
 :where([data-theme=dark]) .avatar{background:var(--gold);color:#1b1503}
 [data-theme=dark] .pill{background:#222b44}[data-theme=dark] .pill.up{background:#15382a}[data-theme=dark] .pill.down{background:#3d2423}
 [data-theme=dark] .hero .pill{background:rgba(255,255,255,.14)}
-[data-theme=dark] .hero{background:linear-gradient(145deg,#1a2647,#2a3c6b)}
+[data-theme=dark] .hero{background:linear-gradient(160deg,#05070f,#131c36);box-shadow:inset 0 0 0 1px #2a3450;--ink2:#c9b98e}
+[data-theme=dark] .hero button.primary{background:#c99a3f;color:#14110a}
 [data-theme=dark] button.item-main:hover,[data-theme=dark] button.tile:hover{background:#1d2640}
 [data-theme=dark] #toast{color:var(--page)}
 @media (max-width:520px){header{gap:5px;flex-wrap:nowrap}.brand{gap:7px;min-width:0}.brand>div{min-width:0}.logo{width:34px;height:34px}h1{font-size:18px}#updated{font-size:11px;line-height:1.5}#theme,#account,#refresh{padding:7px 8px;flex:none}#account{margin-inline-start:0}}
@@ -159,6 +160,7 @@ html[data-theme=dark]{color-scheme:dark;--page:#0d1220;--card:#161d30;--ink:#e8e
 #acc{width:min(440px,94vw);height:auto;max-height:88%;margin:0 auto auto;border-radius:0 0 28px 28px}
 #acc[open]{animation:drop .35s cubic-bezier(.2,.8,.3,1)}@keyframes drop{from{transform:translateY(-100%)}}
 #acc::backdrop{background:rgba(13,18,32,.45)}
+#acc a{color:var(--gold-ink)}#acc .box[hidden]{display:none}#acc form+div{margin-top:10px}
 </style>
 </head>
 <body>
@@ -1001,7 +1003,7 @@ function drawAccount(message = "") {
       reg ? [el("label", {}, "اسمت"), name] : null,
       el("label", {}, "شماره موبایل"), phone,
       el("label", {}, "رمز"), pass, codeRow, submit, note),
-    el("p", {class:"muted"}, reg ? "اسم و شماره‌ات رو مدیر سایت می‌بینه. رمز بانکی یا رمز جاهای دیگه‌ات رو اینجا نذار." : "رمزت رو فراموش کردی؟ به مدیر سایت بگو تا رمز جدید بده."));
+    reg ? el("p", {class:"muted"}, "اسم و شماره‌ات رو مدیر سایت می‌بینه. رمز بانکی یا رمز جاهای دیگه‌ات رو اینجا نذار.") : forgotBox());
 }
 // what the owner wants shown under "support"; empty ones stay hidden
 const CONTACT = [["تلفن", "09197694055", v => "tel:" + v], ["تلگرام", "Amirali_saadatzade", v => "https://t.me/" + v], ["واتساپ", "", v => "https://wa.me/" + v], ["اینستاگرام", "", v => "https://instagram.com/" + v], ["آدرس", ""], ["ساعت پاسخ‌گویی", ""]];
@@ -1010,6 +1012,12 @@ const TITLES = {wallet:"کیف پول آزمایشی", assets:"دارایی‌ه
 let page = "";
 const icon = k => html(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg>`);
 const dateOf = t => showDay(dayOf(t));
+function forgotBox() {
+  const help = el("div", {class:"box", hidden:true},
+    el("p", {}, "برای گرفتن رمز جدید، با همون شماره‌ای که ثبت‌نام کردی به پشتیبانی پیام بده:"),
+    CONTACT.filter(c => c[1] && c[2]).map(([label, value, link]) => el("div", {}, label + ": ", el("a", {href:link(value), target:"_blank", rel:"noopener"}, num(value)))));
+  return el("div", {}, el("button", {type:"button", onclick:() => { help.hidden = !help.hidden; }}, "رمزم رو فراموش کردم"), help);
+}
 function drawPanel(s, message) {
   const dlg = $("#acc"), open = p => { page = p; drawAccount(); };
   const note = message ? el("div", {class:"box", role:"status"}, message) : "";
