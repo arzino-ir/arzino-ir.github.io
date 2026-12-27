@@ -160,6 +160,15 @@ html[data-theme=dark]{color-scheme:dark;--page:#0d1220;--card:#161d30;--ink:#e8e
 #acc{width:min(440px,94vw);height:auto;max-height:88%;margin:0 auto auto;border-radius:0 0 28px 28px}
 #acc[open]{animation:drop .35s cubic-bezier(.2,.8,.3,1)}@keyframes drop{from{transform:translateY(-100%)}}
 #acc::backdrop{background:rgba(13,18,32,.45)}
+#install{width:min(440px,94vw);height:fit-content;max-height:92%;border-radius:26px}
+#install::backdrop{background:rgba(13,18,32,.55)}
+#install .box{margin-top:10px}
+#install .primary{display:block;width:100%;padding:13px;text-align:center;text-decoration:none;border-radius:14px}#install a.primary{background:var(--ink);color:var(--page);font-weight:800}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.steps li:last-child{border:0}
+.steps li::before{content:counter(s,persian);flex:none;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--page);display:grid;place-items:center;font-weight:800}
+.steps svg{width:22px;height:22px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #acc a{color:var(--gold-ink)}#acc .box[hidden]{display:none}#acc form+div{margin-top:10px}
 </style>
 </head>
@@ -191,6 +200,7 @@ html[data-theme=dark]{color-scheme:dark;--page:#0d1220;--card:#161d30;--ink:#e8e
 <div id="toast" role="status"></div>
 <dialog id="detail"></dialog>
 <dialog id="acc"></dialog>
+<dialog id="install" aria-label="نصب ارزینو"></dialog>
 
 <script>
 "use strict";
@@ -488,6 +498,42 @@ function tile(key) {
     el("span", {class:"muted"}, a.name), el("b", {}, money(r.last)), el("span", {class:"muted"}, "از دیروز ", diff(r.last, r.d1), " (", pct(change(r.last, r.d1)), ")"));
 }
 function pill(label, now, then) { const c = change(now, then); return el("span", {class:"pill " + tone(c ?? 0)}, label + " ", diff(now, then), " (", pct(c), ")"); }
+/* ---------- install on the phone ---------- */
+let installEvent = null;
+const inApp = () => !!window.ArzinoApp;
+const installed = () => inApp() || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvent = e; if ($("#install").open) drawInstall("android"); });
+addEventListener("appinstalled", () => { installEvent = null; $("#install").close(); toast("✓ ارزینو نصب شد"); });
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const glyph = d => html(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`);
+function drawInstall(kind) {
+  const ua = navigator.userAgent, ios = kind === "ios";
+  const step = (...x) => el("li", {}, el("div", {}, ...x));
+  const otherBrowser = isIOS() && /CriOS|FxiOS|EdgiOS|Instagram|Telegram|FBAN/.test(ua);
+  const body = ios ? el("div", {class:"box"},
+      el("p", {class:"muted"}, otherBrowser ? "اول این صفحه رو توی Safari باز کن (مرورگر خود آیفون)." : "آیفون فایل نصبی نمی‌خواد؛ سایت رو مثل برنامه روی صفحه‌ی اصلی می‌ذاری."),
+      el("ol", {class:"steps"},
+        step("سایت ", el("b", {dir:"ltr"}, "arzino-ir.github.io"), " رو توی Safari باز کن."),
+        step("دکمه‌ی اشتراک‌گذاری ", glyph("M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"), " رو بزن. اگه نمی‌بینیش، اول دکمه‌ی کنار آدرس (≡ یا ⋯) رو بزن و بعد «Share»."),
+        step("پایین برو و ", el("b", {}, "Add to Home Screen"), " ", glyph("M5 5h14v14H5zM12 9v6M9 12h6"), " رو بزن. اگه نبود، «View More» رو بزن."),
+        step("بالا «", el("b", {}, "Add"), "» رو بزن. آیکون ارزینو میاد روی گوشی.")))
+    : el("div", {},
+      installEvent ? el("div", {class:"box"}, el("button", {class:"primary", onclick:async () => { const e = installEvent; installEvent = null; e.prompt(); await e.userChoice.catch(() => {}); $("#install").close(); }}, "نصب سریع"), el("p", {class:"muted"}, "بدون دانلود فایل، از خود مرورگر.")) : "",
+      el("div", {class:"box"},
+        el("a", {class:"primary", href:"arzino.apk", download:"arzino.apk"}, "دانلود برنامه‌ی اندروید (APK)"),
+        el("ol", {class:"steps"},
+          step("بعد از دانلود، فایل ", el("b", {dir:"ltr"}, "arzino.apk"), " رو باز کن."),
+          step("اگه گوشی اجازه خواست، «نصب از این منبع» رو برای همون مرورگر روشن کن؛ بعد از نصب می‌تونی خاموشش کنی."),
+          step("«نصب» رو بزن. چون از فروشگاه نیست، ممکنه گوشی هشدار بده.")),
+        el("p", {class:"muted"}, "اندروید ۷ به بالا. فقط از همین سایت دانلودش کن.")));
+  $("#install").replaceChildren(
+    el("div", {class:"row"}, el("h2", {}, "نصب ارزینو"), el("button", {type:"button", onclick:() => $("#install").close()}, "بستن")),
+    el("div", {class:"chips", role:"group", "aria-label":"نوع گوشی"}, [["android","اندروید"],["ios","آیفون"]].map(([k,t]) => el("button", {"aria-pressed":String(k === kind), onclick:() => drawInstall(k)}, t))),
+    body);
+}
+function openInstall() { if ($("#acc").open) $("#acc").close(); drawInstall(isIOS() ? "ios" : "android"); $("#install").showModal(); }
+$("#install").addEventListener("click", e => { const r = $("#install").getBoundingClientRect(); if (e.target === $("#install") && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) $("#install").close(); });
+const installCard = () => installed() ? null : el("section", {class:"box row"}, el("div", {}, el("h2", {}, "ارزینو روی گوشیت"), el("div", {class:"muted"}, "مثل یه برنامه، با یه لمس باز می‌شه")), el("button", {class:"primary", onclick:openInstall}, "نصب ارزینو"));
 const consultCard = () => api() ? el("section", {class:"box row"}, el("div", {}, el("h2", {}, "مشاوره‌ی خرید"), el("div", {class:"muted"}, "سؤالت رو بپرس، جوابش رو تو حسابت ببین")), el("button", {class:"primary", onclick:() => openConsult()}, "درخواست مشاوره")) : null;
 function homeView() {
   const r = analyze("usd");
@@ -508,6 +554,7 @@ function homeView() {
     el("div", {}, hero,
       el("div", {class:"tiles"}, ["gold18","emami1","eur","aed","azadi1_4","BTC"].map(tile)),
       consultCard(),
+      installCard(),
       mine.length ? board("علاقه‌مندی‌های من", mine.map(itemRow), "تومان") : el("div", {class:"box muted"}, "توی «بازارها» ستاره‌ی ☆ هر ارز رو بزن تا اینجا بیاد.")),
     el("div", {},
       el("section", {class:"box"}, el("h2", {}, "دلار در گذشته"), historyTable(r)),
@@ -809,13 +856,22 @@ async function makeCard(holder, date, amount, rows) {
   if (!blob) return;
   const url = URL.createObjectURL(blob), file = new File([blob], "rasad.png", {type:"image/png"});
   const canShare = navigator.canShare?.({files:[file]});
+  if (inApp()) {
+    // inside the Android app the picture is shared by the app itself
+    holder.replaceChildren(el("img", {class:"card-preview", src:url, alt:"کارت نتیجه‌ی ماشین زمان"}),
+      el("div", {class:"chips"}, el("button", {type:"button", class:"primary", onclick:() => window.ArzinoApp.share(c.toDataURL("image/png").split(",")[1], "https://" + SITE + "/")}, "بفرست برای دوستت")));
+    return;
+  }
   holder.replaceChildren(el("img", {class:"card-preview", src:url, alt:"کارت نتیجه‌ی ماشین زمان"}),
     el("div", {class:"chips"},
       canShare ? el("button", {type:"button", class:"primary", onclick:() => navigator.share({files:[file], text:"https://" + SITE + "/"}).catch(() => {})}, "بفرست برای دوستت") : null,
       el("a", {href:url, download:"rasad.png"}, el("button", {type:"button", class:canShare ? null : "primary"}, "دانلود عکس"))));
 }
+let cardHolder = null, cardKey = "";
 function shareBox(date, amount, rows) {
-  const holder = el("div", {});
+  // the page redraws when new prices arrive, so the same holder is reused and a finished card stays put
+  if (cardKey !== date + "|" + amount) { cardKey = date + "|" + amount; cardHolder = el("div", {}); }
+  const holder = cardHolder;
   return el("div", {}, el("button", {type:"button", class:"primary", style:"width:100%;padding:11px", onclick:() => makeCard(holder, date, amount, rows)}, "ساخت کارت اشتراک‌گذاری"), holder);
 }
 
@@ -1093,6 +1149,7 @@ function drawPanel(s, message) {
     el("nav", {class:"menu", "aria-label":"منوی کاربر"},
       ["consult", "wallet", "assets", "support", "account"].map(k => item(k, TITLES[k], () => open(k))),
       s.admin ? item("admin", TITLES.admin, () => open("admin")) : null,
+      installed() ? null : el("button", {onclick:openInstall}, html(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></svg>`), el("span", {}, "نصب ارزینو")),
       item("out", "خروج از حساب", async () => { await pushData(); await call("/logout", {}).catch(() => {}); signOut(); dlg.close(); toast("خارج شدی"); }, "out")));
 }
 function assetsBox() {
