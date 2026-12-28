@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ویجت ارزینو برای آیفون</title>
+<style>
+body{margin:0;background:#f3f4f8;color:#14213d;font-family:-apple-system,system-ui,sans-serif;line-height:2}
+main{max-width:520px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 8px}h2{font-size:18px;margin:26px 0 6px}
+button,.btn{display:block;width:100%;box-sizing:border-box;border:0;border-radius:14px;padding:14px;font:inherit;font-weight:700;text-align:center;text-decoration:none}
+button{background:#f2b84b;color:#14213d}.btn{background:#14213d;color:#fff}
+ol{padding-inline-start:22px;margin:6px 0}img{width:100%;border-radius:18px}
+textarea{width:100%;box-sizing:border-box;height:120px;direction:ltr;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>ویجت ارزینو برای آیفون</h1>
+<p>قیمت دلار، طلا و سکه روی صفحهٔ گوشی. یه بار تنظیم می‌کنی و تمام.</p>
+<h2>قدم ۱: نصب اپ رایگان Scriptable</h2>
+<a class="btn" href="https://apps.apple.com/app/id1405459188">باز کردن در اپ استور</a>
+<h2>قدم ۲: کپی کد</h2>
+<button id="copy" type="button">کپی کد ویجت</button>
+<textarea id="code" hidden readonly></textarea>
+<h2>قدم ۳: گذاشتن کد</h2>
+<ol>
+<li>Scriptable رو باز کن و علامت <b>+</b> بالا رو بزن.</li>
+<li>انگشتت رو روی صفحهٔ خالی نگه دار و <b>Paste</b> رو بزن.</li>
+<li>اسم بالای صفحه (Untitled Script) رو بزن و بنویس <b>Arzino</b>.</li>
+<li>دکمهٔ ▶ رو بزن و یکی از طرح‌ها رو امتحان کن. بعدش <b>Done</b>.</li>
+</ol>
+<h2>قدم ۴: گذاشتن روی صفحه</h2>
+<ol>
+<li>روی جای خالی صفحهٔ اصلی انگشتت رو نگه دار.</li>
+<li>بالا <b>Edit</b> و بعد <b>Add Widget</b> (یا علامت +) رو بزن.</li>
+<li><b>Scriptable</b> رو پیدا کن، اندازه رو انتخاب کن و <b>Add Widget</b>.</li>
+<li>روی ویجت تازه انگشتت رو نگه دار و <b>Edit Widget</b> رو بزن.</li>
+<li>جلوی <b>Script</b> گزینهٔ Arzino رو انتخاب کن.</li>
+<li>تو <b>Parameter</b> شمارهٔ طرح رو بنویس.</li>
+</ol>
+<p><b>کوچک:</b> ۱ یا ۲ یا ۶ ، <b>متوسط:</b> ۳ ، <b>بزرگ:</b> ۴</p>
+<h2>صفحهٔ قفل (طرح ۵)</h2>
+<ol>
+<li>صفحهٔ قفل رو نگه دار، <b>Customize</b> و بعد <b>Lock Screen</b>.</li>
+<li>قسمت ویجت‌ها رو بزن، <b>Scriptable</b> و مدل مستطیل رو انتخاب کن.</li>
+<li>روی همون مستطیل بزن و Script رو بذار Arzino.</li>
+</ol>
+<h2>طرح‌ها</h2>
+<img src="media/widgets.png" alt="شش طرح ویجت ارزینو" loading="lazy">
+<p>خود آیفون تعیین می‌کنه ویجت کِی تازه بشه، معمولاً هر چند ده دقیقه. ساعت روی ویجت، زمان قیمت‌هاست.</p>
+<a class="btn" href="./">برگشت به ارزینو</a>
+</main>
+<script>
+const button = document.getElementById("copy"), box = document.getElementById("code");
+let code = "";
+fetch("widget.js", {cache:"no-cache"}).then(r => r.ok ? r.text() : "").then(t => code = t);
+button.onclick = async () => {
+  if (!code) { button.textContent = "هنوز آماده نیست، دوباره بزن"; return; }
+  try { await navigator.clipboard.writeText(code); button.textContent = "کپی شد ✓"; }
+  catch { box.hidden = false; box.value = code; box.select(); button.textContent = "همهٔ متن پایین رو کپی کن"; }
+};
+</script>
+</body>
+</html>

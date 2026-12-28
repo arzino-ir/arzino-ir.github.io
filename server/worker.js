@@ -69,7 +69,8 @@ async function handle(req, env) {
   if (path === "/") return {ok: true, message: "ارزینو: سرور فعاله"};
   if (path === "/live") {
     const row = await env.DB.prepare("SELECT at, body FROM live WHERE id=1").first().catch(() => null);
-    return row ? {at: row.at, p: JSON.parse(row.body)} : {at: 0, p: {}};
+    const m = await env.DB.prepare("SELECT body FROM live WHERE id=2").first().catch(() => null);
+    return row ? {at: row.at, p: JSON.parse(row.body), y: m ? JSON.parse(m.body).prev : {}} : {at: 0, p: {}, y: {}};
   }
   await setup(env.DB);
   const text = req.method === "POST" ? await req.text() : "";
@@ -244,6 +245,11 @@ async function pull(env, time) {
   if (!p["USD-IRT"]) return;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS live(id INTEGER PRIMARY KEY, at INTEGER, status INTEGER, body TEXT)").run();
   await env.DB.prepare("INSERT OR REPLACE INTO live VALUES(1,?,?,?)").bind(Date.now(), r.status, JSON.stringify(p)).run();
+  // row 2 remembers yesterday's last prices, for the daily change in the phone widget
+  const day = d.toISOString().slice(0, 10);
+  const old = await env.DB.prepare("SELECT body FROM live WHERE id=2").first();
+  const m = old ? JSON.parse(old.body) : null;
+  await env.DB.prepare("INSERT OR REPLACE INTO live VALUES(2,?,0,?)").bind(Date.now(), JSON.stringify({day, prev: !m ? p : m.day === day ? m.prev : m.last, last: p})).run();
 }
 
 export default {
