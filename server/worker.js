@@ -67,6 +67,10 @@ async function auth(env, req) {
 async function handle(req, env) {
   const path = new URL(req.url).pathname;
   if (path === "/") return {ok: true, message: "ارزینو: سرور فعاله"};
+  if (path === "/live") {
+    const row = await env.DB.prepare("SELECT at, body FROM live WHERE id=1").first().catch(() => null);
+    return row ? {at: row.at, p: JSON.parse(row.body)} : {at: 0, p: {}};
+  }
   await setup(env.DB);
   const text = req.method === "POST" ? await req.text() : "";
   if (text.length > 30000) throw new Fail(413, "big");
@@ -226,7 +230,24 @@ async function handle(req, env) {
   throw new Fail(404, "bad");
 }
 
+// live prices: the source allows 250 requests a day, so fetch every 4 minutes by day and every 12 at night (Tehran)
+async function pull(env, time) {
+  const d = new Date(time + 126e5), h = d.getUTCHours();
+  if ((h < 9 || h >= 21) && Math.floor(d.getTime() / 6e4 - 2) % 12 >= 4) return;
+  const r = await fetch("https://backend.gheymat.online/api/prices", {headers: {Accept: "application/json"}});
+  if (!r.ok) return console.error("prices", r.status);
+  const p = {};
+  for (const x of (await r.json()).data) {
+    const v = Math.max(Number(x.buy_price), Number(x.sell_price));
+    if (x.is_up_to_date && v > 0) p[x.symbol] = v;
+  }
+  if (!p["USD-IRT"]) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS live(id INTEGER PRIMARY KEY, at INTEGER, status INTEGER, body TEXT)").run();
+  await env.DB.prepare("INSERT OR REPLACE INTO live VALUES(1,?,?,?)").bind(Date.now(), r.status, JSON.stringify(p)).run();
+}
+
 export default {
+  async scheduled(event, env, ctx) { ctx.waitUntil(pull(env, event.scheduledTime)); },
   async fetch(req, env) {
     const origin = req.headers.get("Origin");
     const allowed = [...ORIGINS, env.EXTRA_ORIGIN].includes(origin);
