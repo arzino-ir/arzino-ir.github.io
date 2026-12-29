@@ -10,6 +10,7 @@ async function setup(db) {
     "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, phone TEXT UNIQUE NOT NULL, name TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}', created INTEGER NOT NULL, seen INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0, locked INTEGER NOT NULL DEFAULT 0, secq INTEGER, secsalt TEXT, sechash TEXT, afails INTEGER NOT NULL DEFAULT 0, alocked INTEGER NOT NULL DEFAULT 0, sec TEXT, pick TEXT, pickat INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user INTEGER NOT NULL, expires INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS visits(day TEXT PRIMARY KEY, n INTEGER NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS mine(vid TEXT PRIMARY KEY)",
     "CREATE TABLE IF NOT EXISTS hits(k TEXT PRIMARY KEY, n INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, user INTEGER NOT NULL, text TEXT NOT NULL, reply TEXT, created INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, vid TEXT NOT NULL, user INTEGER, device TEXT, browser TEXT, country TEXT, src TEXT)"
@@ -39,22 +40,39 @@ async function newSession(env, user) {
 const isAdmin = (env, u) => u.phone === env.ADMIN_PHONE;
 const deviceOf = a => /iPhone/.test(a) ? "آیفون" : /iPad/.test(a) ? "آیپد" : /Android/.test(a) ? "اندروید" : /Windows/.test(a) ? "ویندوز" : /Mac OS/.test(a) ? "مک" : /Linux/.test(a) ? "لینوکس" : "نامشخص";
 const browserOf = a => /Telegram/i.test(a) ? "تلگرام" : /Instagram/.test(a) ? "اینستاگرام" : /SamsungBrowser/.test(a) ? "سامسونگ" : /Edg/.test(a) ? "Edge" : /OPR|Opera/.test(a) ? "Opera" : /Firefox|FxiOS/.test(a) ? "Firefox" : /Chrome|CriOS/.test(a) ? "Chrome" : /Safari/.test(a) ? "Safari" : "نامشخص";
-// one row per browser per half hour, kept for 30 days; no IP address is stored
+// Counts people, not page loads: one row per person per Tehran day, kept for 30 days; no IP address is stored.
+// The site owner's own devices are never counted, even after signing out on them.
 async function record(env, req, body) {
   const vid = body.vid, now = Date.now();
   if (typeof vid !== "string" || !/^[0-9a-f]{8}$/.test(vid)) return;
   const token = (req.headers.get("Authorization") || "").replace("Bearer ", "");
-  const u = token ? await env.DB.prepare("SELECT user FROM sessions WHERE token=? AND expires>?").bind(await sha(token), now).first() : null;
-  const last = await env.DB.prepare("SELECT id FROM log WHERE vid=? AND ts>? ORDER BY id DESC LIMIT 1").bind(vid, now - 18e5).first();
-  if (last) {
-    if (u) await env.DB.prepare("UPDATE log SET user=? WHERE id=?").bind(u.user, last.id).run();
+  const u = token ? await env.DB.prepare("SELECT u.id, u.phone FROM users u JOIN sessions s ON s.user=u.id WHERE s.token=? AND s.expires>?").bind(await sha(token), now).first() : null;
+  const owner = !!u && isAdmin(env, u);
+  if (owner) await env.DB.prepare("INSERT INTO mine VALUES(?) ON CONFLICT(vid) DO NOTHING").bind(vid).run();
+  if (owner || await env.DB.prepare("SELECT vid FROM mine WHERE vid=?").bind(vid).first()) return forget(env, vid, owner ? u.id : -1);
+  const day = tehranDay(now), start = Date.parse(day + "T00:00:00Z") - 126e5;
+  const seen = await env.DB.prepare("SELECT id FROM log WHERE ts>=? AND (vid=? OR user=?) LIMIT 1").bind(start, vid, u ? u.id : -1).first();
+  if (seen) {
+    if (u) await env.DB.prepare("UPDATE log SET user=? WHERE id=?").bind(u.id, seen.id).run();
     return;
   }
   const ua = req.headers.get("User-Agent") || "";
   await env.DB.batch([
     env.DB.prepare("DELETE FROM log WHERE ts<?").bind(now - 30 * DAY),
     env.DB.prepare("INSERT INTO log(ts,vid,user,device,browser,country,src) VALUES(?,?,?,?,?,?,?)")
-      .bind(now, vid, u ? u.user : null, deviceOf(ua), browserOf(ua), String(req.cf?.country || ""), String(body.src || "").slice(0, 60))]);
+      .bind(now, vid, u ? u.id : null, deviceOf(ua), browserOf(ua), String(req.cf?.country || ""), String(body.src || "").slice(0, 60)),
+    env.DB.prepare("INSERT INTO visits VALUES(?,1) ON CONFLICT(day) DO UPDATE SET n=n+1").bind(day)]);
+}
+// takes the owner's earlier visits back out of the list and the counters
+async function forget(env, vid, owner) {
+  const rows = (await env.DB.prepare("SELECT vid, ts FROM log WHERE vid=? OR user=?").bind(vid, owner).all()).results;
+  if (!rows.length) return;
+  const gone = new Map();
+  for (const key of new Set(rows.map(r => tehranDay(r.ts) + "|" + r.vid))) gone.set(key.slice(0, 10), (gone.get(key.slice(0, 10)) || 0) + 1);
+  await env.DB.batch([
+    ...[...gone].map(([day, n]) => env.DB.prepare("UPDATE visits SET n=MAX(n-?,0) WHERE day=?").bind(n, day)),
+    ...[...new Set(rows.map(r => r.vid))].map(v => env.DB.prepare("INSERT INTO mine VALUES(?) ON CONFLICT(vid) DO NOTHING").bind(v)),
+    env.DB.prepare("DELETE FROM log WHERE vid=? OR user=?").bind(vid, owner)]);
 }
 const profile = (env, u) => ({name: u.name, phone: u.phone, admin: isAdmin(env, u), hasQ: u.sec != null, data: JSON.parse(u.data)});
 async function auth(env, req) {
@@ -81,7 +99,6 @@ async function handle(req, env) {
 
   if (post && path === "/visit") {
     await limit(env, req, "visit", 200);
-    if (body.first !== false) await env.DB.prepare("INSERT INTO visits VALUES(?,1) ON CONFLICT(day) DO UPDATE SET n=n+1").bind(tehranDay(Date.now())).run();
     await record(env, req, body);
     return {ok: true};
   }

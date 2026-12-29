@@ -1348,7 +1348,7 @@ function visitLog(log) {
       el("summary", {}, day + " • " + fa(new Set(list.map(v => v.vid)).size) + " نفر"),
       ...list.map(v => el("div", {class:"user"},
         el("b", {}, who(v)),
-        el("div", {class:"muted"}, ["ساعت " + at(v.ts, {hour:"2-digit", minute:"2-digit"}), v.device, v.browser, v.country, v.src && "از " + v.src].filter(Boolean).join("، ")))))));
+        el("div", {class:"muted"}, ["اولین بار ساعت " + at(v.ts, {hour:"2-digit", minute:"2-digit"}), v.device, v.browser, v.country, v.src && "از " + v.src].filter(Boolean).join("، ")))))));
 }
 function adminBox() {
   const box = el("div", {class:"box"}), wrap = el("div", {}, adminMessages(), box);
@@ -1356,6 +1356,7 @@ function adminBox() {
   const when = t => showDay(dayOf(t));
   const act = async (path, body, done) => { try { await call(path, body); drawAccount(done); } catch (e) { drawAccount(ERRORS[e.message] || "انجام نشد."); } };
   const fill = () => (wrap.append(visitLog(stats.log || [])), box.append(
+    el("p", {class:"muted"}, "هر نفر روزی یه بار شمرده می‌شه. دستگاهی که با حساب مدیر وارد شده اصلاً شمرده نمی‌شه."),
     el("div", {}, "بازدید امروز: ", num(fa(stats.visits.today))),
     el("div", {}, "بازدید ۷ روز: ", num(fa(stats.visits.week))),
     el("div", {}, "کل بازدید: ", num(fa(stats.visits.total))),
