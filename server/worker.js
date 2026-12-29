@@ -86,13 +86,22 @@ async function handle(req, env) {
     return {ok: true};
   }
   if (post && path === "/register") {
-    await limit(env, req, "register", 10);
+    await limit(env, req, "register", 40);
     const {phone, key, code} = body, name = String(body.name || "").trim().slice(0, 40);
     if (!isPhone(phone) || !isKey(key) || !name) throw new Fail(400, "bad");
     if (phone === env.ADMIN_PHONE && (!env.ADMIN_CODE || code !== env.ADMIN_CODE)) throw new Fail(403, "code");
     const salt = rand(16), now = Date.now();
-    const u = await env.DB.prepare("INSERT INTO users(phone,name,salt,hash,created,seen) VALUES(?,?,?,?,?,?) ON CONFLICT(phone) DO NOTHING RETURNING *")
-      .bind(phone, name, salt, await sha(salt + key), now, now).first();
+    // recovery questions arrive with the sign-up, so one request does everything
+    let sec = null;
+    const items = body.items;
+    if (items !== undefined) {
+      if (!Array.isArray(items) || items.length !== 3 || !items.every(x => x && [0, 1, 2, 3, 4].includes(x.q) && isKey(x.ans)) || new Set(items.map(x => x.q)).size !== 3) throw new Fail(400, "bad");
+      const list = [];
+      for (const {q, ans} of items) { const s = rand(16); list.push({q, salt: s, hash: await sha(s + ans)}); }
+      sec = JSON.stringify(list);
+    }
+    const u = await env.DB.prepare("INSERT INTO users(phone,name,salt,hash,created,seen,sec) VALUES(?,?,?,?,?,?,?) ON CONFLICT(phone) DO NOTHING RETURNING *")
+      .bind(phone, name, salt, await sha(salt + key), now, now, sec).first();
     if (!u) throw new Fail(409, "exists");
     return newSession(env, u);
   }

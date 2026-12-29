@@ -1157,11 +1157,14 @@ function drawAccount(message = "") {
         if (reg && security.problem()) return note.textContent = security.problem();
         submit.disabled = true; note.textContent = "یه لحظه…";
         try {
-          const key = await deriveKey(p, pass.value);
-          const res = await call(reg ? "/register" : "/login", {phone:p, key, name:name.value, code:code.value});
+          // the four slow keys are worked out side by side, then sent once
+          const answers = reg ? security.values() : [];
+          const [key, ...ans] = await Promise.all([deriveKey(p, pass.value), ...answers.map(x => answerKey(p, x.answer))]);
+          const items = reg ? answers.map((x, i) => ({q:x.q, ans:ans[i]})) : undefined;
+          const res = await call(reg ? "/register" : "/login", {phone:p, key, name:name.value, code:code.value, items});
           await signedIn(res);
           savePassword(p, pass.value, res.name);
-          if (reg && !res.admin) await saveQuestions(key, security.values()).catch(() => toast("سؤال‌های امنیتی ذخیره نشد؛ از «حساب من» اضافه‌اش کن"));
+          if (reg && !res.admin && !res.hasQ) await saveQuestions(key, answers).catch(() => toast("سؤال‌های امنیتی ذخیره نشد؛ از «حساب من» اضافه‌اش کن"));
           drawAccount(); toast("✓ خوش اومدی");
         } catch (err) { if (err.message === "code") codeRow.hidden = false; note.textContent = ERRORS[err.message] || "نشد؛ دوباره امتحان کن."; submit.disabled = false; }
       }},
