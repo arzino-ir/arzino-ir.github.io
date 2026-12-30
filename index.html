@@ -693,6 +693,7 @@ function homeView() {
   return [errorBox(), el("div", {class:"cols"},
     el("div", {}, hero,
       funCard(),
+      priceCard(),
       el("div", {class:"tiles"}, ["gold18","emami1","eur","aed","azadi1_4","BTC"].map(tile)),
       consultCard(),
       installCard(),
@@ -1205,6 +1206,38 @@ async function makeWorthCard(holder, amount, rows) {
 let meMode = "game";
 const meView = () => [segment([["game", "بازی"], ["goal", "هدف من"], ["worth", "ارزش پولم"]], meMode, k => { meMode = k; goalDraft = null; }),
   ...{game:gameView, goal:goalView, worth:worthView}[meMode]()];
+/* ---------- today's prices as a story picture ---------- */
+const priceHolder = el("div", {});
+const priceCard = () => el("section", {class:"box"}, el("h2", {}, "قیمت امروز رو استوری کن"),
+  el("div", {class:"muted"}, "یه عکس آماده از دلار، طلا، سکه و بیت‌کوین"),
+  el("button", {type:"button", class:"primary", style:"width:100%;padding:11px;margin-top:10px", onclick:() => makePriceCard(priceHolder)}, "ساخت عکس قیمت امروز"),
+  priceHolder);
+async function makePriceCard(holder) {
+  const rows = [["usd","دلار"], ["eur","یورو"], ["gold18","طلای ۱۸ عیار (گرم)"], ["emami1","سکه امامی"], ["azadi1_4","ربع‌سکه"], ["BTC","بیت‌کوین"]]
+    .map(([k, name]) => ({name, r:analyze(k)})).filter(x => x.r);
+  const main = analyze("usd");
+  if (!main) return toast("قیمت‌ها هنوز دریافت نشدن");
+  await Promise.all(["400","800"].map(w => document.fonts.load(`${w} 40px Vazirmatn`, "ارزینو ۱۲۳"))).catch(() => {});
+  const c = document.createElement("canvas"); c.width = 1080; c.height = 1920;
+  const g = c.getContext("2d");
+  const text = (t, x, y, size, color, weight = 400, align = "right", dir = "rtl", max = 900) => {
+    g.font = `${weight} ${size}px Vazirmatn, Tahoma, sans-serif`; g.fillStyle = color; g.textAlign = align; g.direction = dir; g.fillText(t, x, y, max);
+  };
+  g.fillStyle = "#14213d"; g.fillRect(0, 0, 1080, 1920);
+  text("قیمت امروز", 540, 250, 92, "#fff", 800, "center");
+  text(showDay(main.time) + (live ? "، ساعت " + clock(liveAt) : ""), 540, 345, 46, "#f2b84b", 400, "center");
+  rows.forEach(({name, r}, i) => {
+    const y = 420 + i*200, d = r.d1 ? change(r.last, r.d1) : null;
+    g.fillStyle = "#fff"; g.fillRect(60, y, 960, 176);
+    text(name, 975, y+70, 42, "#5a6480", 800, "right", "rtl", 520);
+    text(fmt(r.last) + " تومان", 975, y+142, 56, "#14213d", 800, "right", "rtl", 660);
+    if (d !== null) text((d > 0 ? "▲ " : d < 0 ? "▼ " : "") + fa(Math.abs(d), 1) + "٪", 105, y+108, 46, d > 0 ? "#0b7a43" : d < 0 ? "#bb2d29" : "#5a6480", 800, "left", "ltr", 220);
+  });
+  text("ارزینو", 540, 1710, 66, "#f3d99a", 800, "center");
+  text(SITE, 540, 1795, 40, "#9db4ee", 400, "center", "ltr");
+  const blob = await new Promise(res => c.toBlob(res, "image/png"));
+  if (blob) showCard(holder, c, blob);
+}
 const funCard = () => el("section", {class:"box"}, el("h2", {}, "تازه تو ارزینو"),
   el("div", {class:"fun"}, [["game", "🎯", "حدس بزن و امتیاز بگیر"], ["goal", "🏁", "هدف من"], ["worth", "💰", "پولت چقدر می‌ارزه؟"]].map(([k, mark, label]) =>
     el("button", {type:"button", onclick:() => { meMode = k; goalDraft = null; go("mine"); }}, el("span", {"aria-hidden":"true"}, mark), label))));
