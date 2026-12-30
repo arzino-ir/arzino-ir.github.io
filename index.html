@@ -185,6 +185,7 @@ html[data-theme=dark]{color-scheme:dark;--page:#0d1220;--card:#161d30;--ink:#e8e
 .bar{height:18px;border-radius:9px;background:rgba(128,140,170,.25);overflow:hidden;margin:8px 0 12px}.bar i{display:block;height:100%;background:#f2b84b;border-radius:9px}
 .worth{padding:10px 0;border-bottom:1px solid rgba(128,140,170,.25);margin-bottom:8px}
 .words{font-size:.9rem;color:var(--ink2);min-height:1.2em;line-height:1.6}
+.fun{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.fun button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px;border-radius:16px;font-weight:700;font-size:.85rem;line-height:1.6}.fun span{font-size:1.8rem}
 </style>
 </head>
 <body>
@@ -207,7 +208,7 @@ html[data-theme=dark]{color-scheme:dark;--page:#0d1220;--card:#161d30;--ink:#e8e
     <details><summary>قیمت‌ها از کجا میان؟</summary><p>قیمت روز ارز، سکه و طلا از gheymat.online، تاریخچه از آرشیو Bonbast و Navasan، و ارز دیجیتال از Binance یا CoinGecko. منابع ارز و طلا غیررسمی‌اند.</p></details>
     <details><summary>قیمت‌ها لحظه‌ای هستن؟</summary><p>ارز دیجیتال حدود هر ۱۰ ثانیه تازه می‌شه. ارز، سکه و طلا روزها حدود هر ۴ دقیقه و شب‌ها حدود هر ۱۲ دقیقه. ساعت آخرین به‌روزرسانی بالای صفحه نوشته شده.</p></details>
     <details><summary>حباب سکه یعنی چی؟</summary><p>فاصله‌ی قیمت بازار سکه با ارزش طلای خالص داخلش، با قیمت طلای ۱۸ عیار همون روز.</p></details>
-    <details><summary>باید ثبت‌نام کنم؟</summary><p>نه. قیمت‌ها و ابزارها بدون ثبت‌نام کار می‌کنن. ثبت‌نام فقط برای اینه که دارایی‌هات روی همه‌ی دستگاه‌ها باشه و بتونی به پشتیبانی پیام بدی.</p></details>
+    <details><summary>باید ثبت‌نام کنم؟</summary><p>نه. قیمت‌ها و ابزارها بدون ثبت‌نام کار می‌کنن. ثبت‌نام فقط برای اینه که علاقه‌مندی‌هات روی همه‌ی دستگاه‌ها باشه و بتونی به پشتیبانی پیام بدی.</p></details>
     <p>قیمت‌های قدیمی ارز دیجیتال: <a href="https://coinmetrics.io" rel="noopener">Coin Metrics</a> <bdi dir="ltr">(CC BY-NC 4.0)</bdi></p>
     <details><summary>چه اطلاعاتی ثبت می‌شه؟</summary><p>برای آمار سایت، زمان بازدید، نوع دستگاه و مرورگر، کشور و سایتی که ازش اومدی تا ۳۰ روز نگه داشته می‌شه. اگه وارد حساب باشی، این‌ها کنار اسمت ثبت می‌شن و مدیر سایت می‌بینه. اسم، شماره، دارایی‌هایی که وارد کنی و پیام‌هات هم تا وقتی حساب داری ذخیره می‌مونن.</p></details>
     <div class="chips" id="theme-chips" role="group" aria-label="ظاهر سایت"></div>
@@ -674,8 +675,8 @@ function homeView() {
   const top = sign => moves.filter(x => x.d*sign > 0).sort((x,y) => (y.d - x.d)*sign).slice(0,3).map(x => itemRow(x.a));
   return [errorBox(), el("div", {class:"cols"},
     el("div", {}, hero,
+      funCard(),
       el("div", {class:"tiles"}, ["gold18","emami1","eur","aed","azadi1_4","BTC"].map(tile)),
-      gameCard(),
       consultCard(),
       installCard(),
       mine.length ? board("علاقه‌مندی‌های من", mine.map(itemRow), "تومان") : el("div", {class:"box muted"}, "توی «بازارها» ستاره‌ی ☆ هر ارز رو بزن تا اینجا بیاد.")),
@@ -1183,10 +1184,11 @@ async function makeWorthCard(holder, amount, rows) {
 
 /* ---------- "for me" tab ---------- */
 let meMode = "game";
-const meView = () => [segment([["game", "بازی"], ["goal", "هدف من"], ["worth", "ارزش پولم"], ["assets", "دارایی"]], meMode, k => { meMode = k; goalDraft = null; }),
-  ...{game:gameView, goal:goalView, worth:worthView, assets:mineView}[meMode]()];
-const gameCard = () => el("section", {class:"box row"}, el("div", {}, el("h2", {}, "فردا دلار چی می‌شه؟"), el("div", {class:"muted"}, "حدس بزن و امتیاز بگیر")),
-  el("button", {class:"primary", onclick:() => { meMode = "game"; go("mine"); }}, "حدس می‌زنم"));
+const meView = () => [segment([["game", "بازی"], ["goal", "هدف من"], ["worth", "ارزش پولم"]], meMode, k => { meMode = k; goalDraft = null; }),
+  ...{game:gameView, goal:goalView, worth:worthView}[meMode]()];
+const funCard = () => el("section", {class:"box"}, el("h2", {}, "تازه تو ارزینو"),
+  el("div", {class:"fun"}, [["game", "🎯", "حدس بزن و امتیاز بگیر"], ["goal", "🏁", "هدف من"], ["worth", "💰", "پولت چقدر می‌ارزه؟"]].map(([k, mark, label]) =>
+    el("button", {type:"button", onclick:() => { meMode = k; goalDraft = null; go("mine"); }}, el("span", {"aria-hidden":"true"}, mark), label))));
 
 /* ---------- render ---------- */
 function render(headerOnly) {
@@ -1492,7 +1494,7 @@ function drawPanel(s, message) {
     note,
     !s.admin && s.hasQ === false ? el("button", {class:"box", onclick:() => open("account")}, "برای بازیابی رمز، سه سؤال امنیتی اضافه کن") : "",
     el("nav", {class:"menu", "aria-label":"منوی کاربر"},
-      ["consult", "wallet", "assets", "support", "account"].map(k => item(k, TITLES[k], () => open(k))),
+      ["consult", "wallet", "support", "account"].map(k => item(k, TITLES[k], () => open(k))),
       s.admin ? item("admin", TITLES.admin, () => open("admin")) : null,
       installed() ? null : el("button", {onclick:openInstall}, html(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></svg>`), el("span", {}, "نصب ارزینو")),
       item("out", "خروج از حساب", async () => { await pushData(); await call("/logout", {}).catch(() => {}); signOut(); dlg.close(); toast("خارج شدی"); }, "out")));
