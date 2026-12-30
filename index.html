@@ -179,6 +179,12 @@ html[data-theme=dark]{color-scheme:dark;--page:#0d1220;--card:#161d30;--ink:#e8e
 .steps svg{width:22px;height:22px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .sr-user{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;padding:0;border:0}
 #acc a{color:var(--gold-ink)}#acc .box[hidden]{display:none}#acc form+div{margin-top:10px}
+.guess{display:flex;gap:10px;margin-top:10px}.guess button{flex:1;padding:16px;font-weight:800;font-size:1.05rem;color:#fff;border:0;border-radius:16px}
+.guess .g-up,[data-theme=dark] .guess .g-up{background:#0b7a43;color:#fff}.guess .g-down,[data-theme=dark] .guess .g-down{background:#bb2d29;color:#fff}
+.score{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}.score b{display:block;font-size:2rem}
+.bar{height:18px;border-radius:9px;background:rgba(128,140,170,.25);overflow:hidden;margin:8px 0 12px}.bar i{display:block;height:100%;background:#f2b84b;border-radius:9px}
+.worth{padding:10px 0;border-bottom:1px solid rgba(128,140,170,.25);margin-bottom:8px}
+.words{font-size:.9rem;color:var(--ink2);min-height:1.2em;line-height:1.6}
 </style>
 </head>
 <body>
@@ -202,6 +208,7 @@ html[data-theme=dark]{color-scheme:dark;--page:#0d1220;--card:#161d30;--ink:#e8e
     <details><summary>قیمت‌ها لحظه‌ای هستن؟</summary><p>ارز دیجیتال حدود هر ۱۰ ثانیه تازه می‌شه. ارز، سکه و طلا روزها حدود هر ۴ دقیقه و شب‌ها حدود هر ۱۲ دقیقه. ساعت آخرین به‌روزرسانی بالای صفحه نوشته شده.</p></details>
     <details><summary>حباب سکه یعنی چی؟</summary><p>فاصله‌ی قیمت بازار سکه با ارزش طلای خالص داخلش، با قیمت طلای ۱۸ عیار همون روز.</p></details>
     <details><summary>باید ثبت‌نام کنم؟</summary><p>نه. قیمت‌ها و ابزارها بدون ثبت‌نام کار می‌کنن. ثبت‌نام فقط برای اینه که دارایی‌هات روی همه‌ی دستگاه‌ها باشه و بتونی به پشتیبانی پیام بدی.</p></details>
+    <p>قیمت‌های قدیمی ارز دیجیتال: <a href="https://coinmetrics.io" rel="noopener">Coin Metrics</a> <bdi dir="ltr">(CC BY-NC 4.0)</bdi></p>
     <details><summary>چه اطلاعاتی ثبت می‌شه؟</summary><p>برای آمار سایت، زمان بازدید، نوع دستگاه و مرورگر، کشور و سایتی که ازش اومدی تا ۳۰ روز نگه داشته می‌شه. اگه وارد حساب باشی، این‌ها کنار اسمت ثبت می‌شن و مدیر سایت می‌بینه. اسم، شماره، دارایی‌هایی که وارد کنی و پیام‌هات هم تا وقتی حساب داری ذخیره می‌مونن.</p></details>
     <div class="chips" id="theme-chips" role="group" aria-label="ظاهر سایت"></div>
   </section>
@@ -223,9 +230,9 @@ const CRYPTO = [["BTC","بیت‌کوین","bitcoin"],["ETH","اتریوم","eth
 const MAIN = [...FIAT, ...GOLD, ...CRYPTO];
 let OTHERS = [];
 const find = key => MAIN.find(a => a.key === key) || OTHERS.find(a => a.key === key);
-const TABS = [["home","خانه","M4 11.5 12 5l8 6.5M6 10v9h12v-9"],["market","بازارها","M5 19v-8M12 19V5M19 19v-6"],["convert","تبدیل","M7 7h12l-3-3M17 17H5l3 3"],["time","ماشین زمان","M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"],["mine","دارایی من","M17 7H5a1 1 0 0 1 0-2h11M4 6v12a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-2M16 13h.01"]];
+const TABS = [["home","خانه","M4 11.5 12 5l8 6.5M6 10v9h12v-9"],["market","بازارها","M5 19v-8M12 19V5M19 19v-6"],["convert","ابزار","M7 7h12l-3-3M17 17H5l3 3"],["time","ماشین زمان","M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"],["mine","برای من","M17 7H5a1 1 0 0 1 0-2h11M4 6v12a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-2M16 13h.01"]];
 
-const raw = {}, years = {}, cryptoUsd = {}, cache = new Map();
+const raw = {}, years = {}, cryptoUsd = {}, cryptoOld = {}, cache = new Map();
 let nav = {}, tab = "home", cat = "fiat", showAll = false, range = 90, openKey = null, ratesState = "loading", search = "";
 
 /* ---------- helpers ---------- */
@@ -236,7 +243,7 @@ function el(tag, props = {}, ...kids) {
     if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
     else if (v !== null && v !== undefined && v !== false) n.setAttribute(k, v === true ? "" : v);
   }
-  n.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false));
+  n.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false));
   return n;
 }
 const fa = (x, d = 0) => x.toLocaleString("fa-IR", {maximumFractionDigits:d});
@@ -263,6 +270,45 @@ const parseNum = s => {
   const t = String(s).replace(/[۰-۹]/g, c => c.charCodeAt(0) - 1776).replace(/[٠-٩]/g, c => c.charCodeAt(0) - 1632).replace(/[,٬،\s]/g, "").replace("٫", ".");
   return t === "" ? NaN : Number(t);
 };
+const ONES = ["","یک","دو","سه","چهار","پنج","شش","هفت","هشت","نه","ده","یازده","دوازده","سیزده","چهارده","پانزده","شانزده","هفده","هجده","نوزده"];
+const TENS = ["","","بیست","سی","چهل","پنجاه","شصت","هفتاد","هشتاد","نود"], HUNDREDS = ["","صد","دویست","سیصد","چهارصد","پانصد","ششصد","هفتصد","هشتصد","نهصد"];
+function words(n) {
+  if (!(n >= 1 && n < 1e15)) return "";
+  const parts = [];
+  for (const [size, name] of [[1e12,"تریلیون"],[1e9,"میلیارد"],[1e6,"میلیون"],[1e3,"هزار"],[1,""]]) {
+    let g = Math.floor(n / size) % 1000;
+    if (!g) continue;
+    const w = [];
+    if (g >= 100) { w.push(HUNDREDS[Math.floor(g/100)]); g %= 100; }
+    if (g >= 20) { w.push(TENS[Math.floor(g/10)]); g %= 10; }
+    if (g) w.push(ONES[g]);
+    parts.push((w.join(" و ") + " " + name).trim());
+  }
+  return parts.join(" و ");
+}
+const spelled = (value, unit) => { const w = words(Math.floor(parseNum(value))); return w && w + " " + unit; };
+function groupDigits(text) {
+  const t = String(text).replace(/[0-9٠-٩]/g, c => "۰۱۲۳۴۵۶۷۸۹"[c.charCodeAt(0) - (c < ":" ? 48 : 1632)]).replace(/[^۰-۹.٫]/g, "");
+  const [whole, ...rest] = t.split(/[.٫]/);
+  return whole.replace(/(?<=[۰-۹])(?=(?:[۰-۹]{3})+$)/g, "٬") + (rest.length ? "٫" + rest.join("") : "");
+}
+function moneyField(input, unit) {
+  input.dataset.money = unit;
+  input.value = groupDigits(input.value);
+  return [input, el("div", {class:"words"}, spelled(input.value, unit))];
+}
+// runs before the field's own handler, so that one already sees the grouped number
+document.addEventListener("input", e => {
+  const f = e.target;
+  if (f.dataset?.money === undefined) return;
+  const digits = t => t.replace(/[^0-9۰-۹٠-٩.٫]/g, "").length;
+  const before = digits(f.value.slice(0, f.selectionStart ?? f.value.length));
+  f.value = groupDigits(f.value);
+  let at = 0;
+  for (let seen = 0; at < f.value.length && seen < before; at++) if (f.value[at] !== "٬") seen++;
+  f.setSelectionRange(at, at);
+  if (f.nextElementSibling?.className === "words") f.nextElementSibling.textContent = spelled(f.value, f.dataset.money);
+}, true);
 const SYNCED = ["rasad.h2", "rasad.fav", "rasad.w"];
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -295,7 +341,15 @@ function loadYear(y) {
     applyLatest(); return true;
   }).catch(() => { delete years[y]; return false; });
 }
-const ensureDate = t => { const y = new Date(t).getUTCFullYear(); return Promise.all([loadYear(y), loadYear(y-1)]); };
+const ensureDate = t => { const y = new Date(t).getUTCFullYear(); return Promise.all([loadYear(y), loadYear(y-1), t < today() - 700*DAY ? loadOldCrypto() : null]); };
+// daily dollar prices since 2013, kept next to the site (source: Coin Metrics)
+let oldCrypto;
+function loadOldCrypto() {
+  return oldCrypto ||= getJSON("https://arzino-ir.github.io/data/crypto-history.json").then(j => {
+    for (const [code, x] of Object.entries(j)) cryptoOld[code] = x.p.map((c, i) => ({t:(x.d + i)*DAY + DAY/2, c})).filter(p => p.c > 0);
+    cache.clear();
+  }).catch(() => { oldCrypto = null; });
+}
 // Navasan refreshes every 30 minutes; use it only when it is newer than the daily archive
 function applyLatest() {
   const add = (code, item) => {
@@ -421,7 +475,8 @@ function series(key) {
   let pts = [];
   if (a?.group === "crypto") {
     const usd = series("usd");
-    pts = (cryptoUsd[key] || []).map(p => { const rate = priceAt(usd, p.t); return rate ? {t:p.t, c:p.c*rate, usd:p.c} : null; }).filter(Boolean);
+    const recent = cryptoUsd[key] || [], first = recent[0]?.t ?? Infinity;
+    pts = [...(cryptoOld[key] || []).filter(p => p.t < first), ...recent].map(p => { const rate = priceAt(usd, p.t); return rate ? {t:p.t, c:p.c*rate, usd:p.c} : null; }).filter(Boolean);
   } else if (a?.group === "other") pts = [{t:a.time, c:a.price}];
   else pts = [...(raw[key] || [])].map(([t,c]) => ({t,c})).sort((x,y) => x.t - y.t);
   cache.set(key, pts);
@@ -620,6 +675,7 @@ function homeView() {
   return [errorBox(), el("div", {class:"cols"},
     el("div", {}, hero,
       el("div", {class:"tiles"}, ["gold18","emami1","eur","aed","azadi1_4","BTC"].map(tile)),
+      gameCard(),
       consultCard(),
       installCard(),
       mine.length ? board("علاقه‌مندی‌های من", mine.map(itemRow), "تومان") : el("div", {class:"box muted"}, "توی «بازارها» ستاره‌ی ☆ هر ارز رو بزن تا اینجا بیاد.")),
@@ -709,7 +765,7 @@ function machineView() {
   return [el("div", {class:"box form"},
       el("h2", {}, "ماشین زمان"),
       el("label", {}, "چقدر پول (تومان)؟"),
-      el("input", {inputmode:"decimal", value:machine.amount, "aria-label":"مبلغ", oninput:e => { machine.amount = e.target.value; refreshMachine(); }, onkeydown:e => { if (e.key === "Enter") calculate(); }}),
+      moneyField(el("input", {inputmode:"decimal", value:machine.amount, "aria-label":"مبلغ", oninput:e => { machine.amount = e.target.value; refreshMachine(); }, onkeydown:e => { if (e.key === "Enter") calculate(); }}), "تومان"),
       el("label", {}, "کِی خریده بودی؟"),
       datePicker(machine.date ?? base() - 365*DAY, async t => { machine.date = t; document.activeElement?.blur(); render(); await ensureDate(t); refreshMachine(); }),
       extra,
@@ -791,9 +847,9 @@ function mineView() {
       draft.qty = ""; draft.price = ""; document.activeElement?.blur(); render();
     }},
     el("label", {}, "چی خریدی؟"), select,
-    el("label", {}, "چقدر؟"), qty,
+    el("label", {}, "چقدر؟"), moneyField(qty, "تا"),
     el("label", {}, "کِی خریدی؟"), datePicker(when, async t => { draft.date = t; document.activeElement?.blur(); render(); await ensureDate(t); render(); }, true),
-    el("label", {}, "قیمت خرید هر واحد (خالی بذاری، قیمت همون روز)"), price,
+    el("label", {}, "قیمت خرید هر واحد (خالی بذاری، قیمت همون روز)"), moneyField(price, "تومان"),
     el("button", {type:"submit", class:"primary"}, "ثبت کن"), note ? el("div", {class:"muted", role:"status"}, note) : null);
   return [walletBox(), total, ...cards, el("div", {class:"box"}, el("h2", {}, "ثبت خرید"), form,
     el("p", {class:"muted"}, session() ? "توی حسابت ذخیره می‌شه." : "بدون ثبت‌نام، فقط روی همین مرورگر ذخیره می‌شه."))];
@@ -855,7 +911,7 @@ function refreshConv() { $("#conv-out")?.replaceChildren(convOutput()); }
 function convertView() {
   loadGold18();
   const picker = (label, key) => {
-    const sel = el("select", {"aria-label":label, onchange:e => { conv[key] = e.target.value; e.target.blur(); refreshConv(); }},
+    const sel = el("select", {"aria-label":label, onchange:e => { conv[key] = e.target.value; e.target.blur(); if (key === "from") render(); else refreshConv(); }},
       el("option", {value:"toman"}, "تومان"),
       [["ارزها",FIAT],["طلا و سکه",GOLD],["کریپتو",CRYPTO],["بقیه‌ی ارزها",OTHERS]].map(([l,items]) => el("optgroup", {label:l}, items.map(a => el("option", {value:a.key}, a.name)))));
     sel.value = conv[key]; return sel;
@@ -864,7 +920,7 @@ function convertView() {
   const preset = (text, amount, f, t) => el("button", {type:"button", onclick:() => { Object.assign(conv, {amount, from:f, to:t}); document.activeElement?.blur(); render(); }}, text);
   return [el("div", {class:"box form"}, el("h2", {}, "تبدیل ارز"),
       el("label", {}, "مقدار"),
-      el("input", {inputmode:"decimal", "aria-label":"مقدار تبدیل", value:conv.amount, oninput:e => { conv.amount = e.target.value; refreshConv(); }}),
+      moneyField(el("input", {inputmode:"decimal", "aria-label":"مقدار تبدیل", value:conv.amount, oninput:e => { conv.amount = e.target.value; refreshConv(); }}), conv.from === "toman" ? "تومان" : unitName(conv.from)),
       el("div", {class:"field"}, el("label", {}, "از"), from), el("div", {class:"field"}, el("label", {}, "به"), to),
       el("button", {type:"button", onclick:() => { [conv.from, conv.to] = [conv.to, conv.from]; document.activeElement?.blur(); render(); }}, "⇅ جابه‌جا کن"),
       el("div", {class:"chips"}, preset("۵۰۰ درهم", "۵۰۰", "aed", "toman"), preset("با ۲۰ میلیون چقدر طلا؟", "۲۰٬۰۰۰٬۰۰۰", "toman", "gold18"), preset("۱۰۰ دلار", "۱۰۰", "usd", "toman"))),
@@ -921,18 +977,21 @@ async function makeCard(holder, date, amount, rows) {
   g.font = "800 38px Vazirmatn, Tahoma, sans-serif"; g.fillStyle = "#14213d"; g.textAlign = "center"; g.direction = "ltr"; g.fillText(SITE, 540, 1305);
   const blob = await new Promise(res => c.toBlob(res, "image/png"));
   if (!blob) return;
-  const url = URL.createObjectURL(blob), file = new File([blob], "rasad.png", {type:"image/png"});
+  showCard(holder, c, blob);
+}
+function showCard(holder, c, blob) {
+  const url = URL.createObjectURL(blob), file = new File([blob], "arzino.png", {type:"image/png"});
   const canShare = navigator.canShare?.({files:[file]});
   if (inApp()) {
     // inside the Android app the picture is shared by the app itself
-    holder.replaceChildren(el("img", {class:"card-preview", src:url, alt:"کارت نتیجه‌ی ماشین زمان"}),
+    holder.replaceChildren(el("img", {class:"card-preview", src:url, alt:"عکس نتیجه"}),
       el("div", {class:"chips"}, el("button", {type:"button", class:"primary", onclick:() => window.ArzinoApp.share(c.toDataURL("image/png").split(",")[1], "https://" + SITE + "/")}, "بفرست برای دوستت")));
     return;
   }
-  holder.replaceChildren(el("img", {class:"card-preview", src:url, alt:"کارت نتیجه‌ی ماشین زمان"}),
+  holder.replaceChildren(el("img", {class:"card-preview", src:url, alt:"عکس نتیجه"}),
     el("div", {class:"chips"},
       canShare ? el("button", {type:"button", class:"primary", onclick:() => navigator.share({files:[file], text:"https://" + SITE + "/"}).catch(() => {})}, "بفرست برای دوستت") : null,
-      el("a", {href:url, download:"rasad.png"}, el("button", {type:"button", class:canShare ? null : "primary"}, "دانلود عکس"))));
+      el("a", {href:url, download:"arzino.png"}, el("button", {type:"button", class:canShare ? null : "primary"}, "دانلود عکس"))));
 }
 let cardHolder = null, cardKey = "";
 function shareBox(date, amount, rows) {
@@ -941,6 +1000,193 @@ function shareBox(date, amount, rows) {
   const holder = cardHolder;
   return el("div", {}, el("button", {type:"button", class:"primary", style:"width:100%;padding:11px", onclick:() => makeCard(holder, date, amount, rows)}, "ساخت کارت اشتراک‌گذاری"), holder);
 }
+
+/* ---------- gold calculator ---------- */
+// price = gold + making wage + seller's profit + tax on the last two only (the gold itself is not taxed)
+const GOLD_TAX = 10;
+const calc = {weight:"", wage:"15", profit:"7", price:""};
+function goldCalcOutput() {
+  const unit = parseNum(calc.price) || series("gold18").at(-1)?.c, weight = parseNum(calc.weight);
+  const wageP = parseNum(calc.wage) || 0, profitP = parseNum(calc.profit) || 0;
+  if (!unit) return el("div", {class:"muted"}, "در حال دریافت قیمت طلا… می‌تونی قیمت هر گرم رو خودت بنویسی.");
+  if (!(weight > 0)) return el("div", {class:"muted"}, "وزن طلا رو بنویس تا قیمت نهایی رو ببینی.");
+  const base = weight * unit, wage = base * wageP / 100, profit = (base + wage) * profitP / 100, tax = (wage + profit) * GOLD_TAX / 100;
+  const line = (label, v) => el("div", {class:"row"}, el("span", {class:"muted"}, label), el("span", {}, toman(v)));
+  return el("div", {}, el("div", {class:"muted"}, "قیمت تموم‌شده"), el("div", {class:"big"}, toman(base + wage + profit + tax)),
+    line("خود طلا", base), line("اجرت ساخت", wage), line("سود فروشنده", profit), line(`مالیات (${fa(GOLD_TAX)}٪ اجرت و سود)`, tax));
+}
+function goldCalcView() {
+  loadGold18();
+  const now = series("gold18").at(-1)?.c;
+  const input = (key, label, hint) => [el("label", {}, label), el("input", {inputmode:"decimal", "aria-label":label, placeholder:hint, value:calc[key],
+    oninput:e => { calc[key] = e.target.value; $("#gold-out")?.replaceChildren(goldCalcOutput()); }})];
+  return [el("div", {class:"box form"}, el("h2", {}, "ماشین‌حساب طلا"),
+      input("weight", "وزن (گرم)", "مثلاً ۲٫۵"), input("wage", "اجرت ساخت (درصد)", "از فروشنده بپرس"), input("profit", "سود فروشنده (درصد)", "تا ۷ درصد"),
+      input("price", "قیمت هر گرم ۱۸ عیار (خالی = قیمت الان)", now ? fmt(now) : "تومان")),
+    el("div", {class:"box", id:"gold-out"}, goldCalcOutput()),
+    el("p", {class:"muted"}, "برای طلای نو و بدون سنگ. قبل از خرید، فاکتور فروشنده رو با این مقایسه کن.")];
+}
+let convMode = "fx";
+const segment = (list, current, pick) => el("div", {class:"seg"}, list.map(([k, t]) => el("button", {type:"button", "aria-pressed":String(k === current), onclick:() => { pick(k); document.activeElement?.blur(); render(); }}, t)));
+const toolsView = () => [segment([["fx", "تبدیل ارز"], ["gold", "ماشین‌حساب طلا"]], convMode, k => convMode = k), ...(convMode === "fx" ? convertView() : goldCalcView())];
+
+/* ---------- guess tomorrow (points only, no money) ---------- */
+const GUESS = [["usd", "دلار"], ["gold18", "طلای ۱۸ عیار"]];
+const picks = () => store.get("arzino.game", []);
+// a guess is judged by the closing price of the next day, once that day is over
+function settle() {
+  const list = picks();
+  let changed = false;
+  for (const p of list) {
+    if (p.res || today() <= p.day + DAY) continue;
+    const end = series(p.k).find(x => x.t >= p.day + DAY && x.t < today() && x.t <= p.day + 5*DAY);
+    if (end) { p.end = end.c; p.res = end.c === p.base ? "same" : (end.c > p.base) === (p.dir > 0) ? "win" : "lose"; changed = true; }
+    else if (today() > p.day + 7*DAY) { p.res = "same"; changed = true; }
+  }
+  if (changed) store.set("arzino.game", list);
+  return list;
+}
+function gameView() {
+  loadGold18();
+  const list = settle(), done = list.filter(p => p.res && p.res !== "same"), wins = done.filter(p => p.res === "win").length;
+  let streak = 0;
+  for (let i = done.length - 1; i >= 0 && done[i].res === "win"; i--) streak++;
+  const cards = GUESS.map(([k, name]) => {
+    const last = series(k).at(-1), mine = list.find(p => p.k === k && p.day === today());
+    const guess = dir => { store.set("arzino.game", [...picks().filter(p => !(p.k === k && p.day === today())), {k, day:today(), base:last.c, dir}].slice(-80)); render(); };
+    return el("div", {class:"box"}, el("h2", {}, name + " فردا چی می‌شه؟"),
+      !last || last.t < today() - 3*DAY ? el("div", {class:"muted"}, "در حال دریافت قیمت…")
+      : mine ? el("div", {}, "حدس تو: ", el("b", {class:mine.dir > 0 ? "up" : "down"}, mine.dir > 0 ? "▲ گرون‌تر می‌شه" : "▼ ارزون‌تر می‌شه"), el("div", {class:"muted"}, "از ", toman(mine.base), " • نتیجه پس‌فردا معلوم می‌شه."))
+      : el("div", {}, el("div", {class:"muted"}, "الان: ", toman(last.c)),
+        el("div", {class:"guess"}, el("button", {type:"button", class:"g-up", onclick:() => guess(1)}, "▲ گرون‌تر"), el("button", {type:"button", class:"g-down", onclick:() => guess(-1)}, "▼ ارزون‌تر"))));
+  });
+  const names = Object.fromEntries(GUESS), RES = {win:"✓ درست گفتی", lose:"✗ اشتباه شد", same:"بدون تغییر"};
+  const past = list.filter(p => p.res).slice(-6).reverse();
+  return [el("div", {class:"box score"},
+      el("div", {}, el("b", {}, fa(wins*10)), el("span", {class:"muted"}, "امتیاز")),
+      el("div", {}, el("b", {}, fa(streak)), el("span", {class:"muted"}, "پشت‌سرهم درست")),
+      el("div", {}, el("b", {}, done.length ? fa(wins/done.length*100) + "٪" : "—"), el("span", {class:"muted"}, "دقت تو"))),
+    ...cards,
+    past.length ? el("div", {class:"box"}, el("h2", {}, "حدس‌های قبلی"), past.map(p => el("div", {class:"row"},
+      el("span", {}, names[p.k] + " • " + showDay(p.day)), el("b", {class:p.res === "win" ? "up" : p.res === "lose" ? "down" : "muted"}, RES[p.res])))) : null,
+    el("p", {class:"muted"}, "فقط برای سرگرمیه، پولی در کار نیست. هر روز برگرد و امتیازت رو بالا ببر.")];
+}
+
+/* ---------- my goal ---------- */
+const GOALS = [["custom", "یه چیز دیگه (قیمتش رو می‌نویسم)"], ["emami1", "سکه امامی"], ["azadi1_2", "نیم‌سکه"], ["azadi1_4", "ربع‌سکه"], ["azadi1g", "سکه گرمی"]];
+const HAVE = [["toman", "تومان"], ["gold18", "گرم طلا"], ["usd", "دلار"]];
+let goalDraft = null;
+const priceNow = k => k === "toman" ? 1 : series(k).at(-1)?.c || null;
+function goalView() {
+  loadGold18();
+  const g = store.get("arzino.goal", null);
+  if (g && !goalDraft) {
+    const target = g.kind === "custom" ? g.price : priceNow(g.kind), unit = priceNow(g.unit), gold = priceNow("gold18");
+    const name = g.kind === "custom" ? g.name : GOALS.find(x => x[0] === g.kind)[1];
+    const edit = el("button", {type:"button", onclick:() => { goalDraft = {...g, price:g.price ? String(g.price) : "", have:String(g.have)}; render(); }}, "تغییر");
+    if (!target || !unit) return [el("div", {class:"box"}, el("h2", {}, "هدف من: " + name), el("div", {class:"muted"}, "در حال دریافت قیمت…"), edit)];
+    const value = g.have * unit, part = Math.min(1, value / target), left = Math.max(0, target - value);
+    const shown = Math.floor(part*100);
+    return [el("div", {class:"box"}, el("h2", {}, "هدف من: " + name),
+      el("div", {class:"big"}, fa(shown) + "٪"),
+      el("div", {class:"bar", role:"progressbar", "aria-valuenow":shown, "aria-valuemin":0, "aria-valuemax":100}, el("i", {style:`width:${part*100}%`})),
+      el("div", {}, "داری: ", toman(value)), el("div", {}, "قیمت هدف: ", toman(target)),
+      left ? el("div", {}, el("b", {}, "مونده: "), toman(left), gold ? el("div", {class:"muted"}, "یعنی حدود " + fa(left/gold, 2) + " گرم طلا") : null) : el("div", {class:"up"}, el("b", {}, "🎉 رسیدی به هدفت!")),
+      edit)];
+  }
+  const d = goalDraft || (goalDraft = {kind:"custom", name:"", price:"", have:"", unit:"toman"});
+  const select = (label, key, items) => { const s = el("select", {"aria-label":label, onchange:e => { d[key] = e.target.value; e.target.blur(); render(); }}, items.map(([v, t]) => el("option", {value:v}, t))); s.value = d[key]; return [el("label", {}, label), s]; };
+  const input = (key, label, hint, decimal = true) => [el("label", {}, label), el("input", {inputmode:decimal ? "decimal" : "text", maxlength:40, "aria-label":label, placeholder:hint, value:d[key], oninput:e => d[key] = e.target.value})];
+  const money2 = ([label, field], unit) => [label, moneyField(field, unit)];
+  const note = el("div", {class:"down", role:"status"});
+  return [el("form", {class:"box form", onsubmit:e => {
+      e.preventDefault();
+      const price = parseNum(d.price), have = parseNum(d.have);
+      if (d.kind === "custom" && !(d.name.trim() && price > 0)) return note.textContent = "اسم و قیمت هدفت رو بنویس.";
+      if (!(have >= 0)) return note.textContent = "بنویس الان چقدر داری (می‌تونه صفر باشه).";
+      store.set("arzino.goal", {kind:d.kind, name:d.name.trim(), price:d.kind === "custom" ? price : null, have, unit:d.unit});
+      goalDraft = null; document.activeElement?.blur(); render();
+    }},
+    el("h2", {}, "می‌خوای چی بخری؟"), select("هدف", "kind", GOALS),
+    d.kind === "custom" ? [input("name", "اسمش", "مثلاً گوشی نو", false), money2(input("price", "قیمتش (تومان)", "مثلاً ۸۰٬۰۰۰٬۰۰۰"), "تومان")] : null,
+    money2(input("have", "الان چقدر داری؟", "مثلاً ۲۰٬۰۰۰٬۰۰۰"), HAVE.find(x => x[0] === d.unit)[1]), select("از چه چیزی؟", "unit", HAVE),
+    el("button", {type:"submit", class:"primary"}, "نشونم بده"), note,
+    el("p", {class:"muted"}, "فقط روی همین گوشی ذخیره می‌شه."))];
+}
+
+/* ---------- what is my money worth ---------- */
+const worth = {amount:""};
+let goldYear = null, goldYearAsked = false, worthHolder = null, worthKey = "";
+// the daily archive has no 18k gold from long ago, so one old day is read separately
+async function loadGoldYear() {
+  if (goldYearAsked) return;
+  goldYearAsked = true;
+  for (let i = 365; i < 372; i++) {
+    const d = new Date(today() - i*DAY).toISOString().slice(0,10);
+    try {
+      const v = Number((await fromRepo(NAV, `data/history/${d}.json`)).gold?.["18ayar"]?.value);
+      if (v > 0) { goldYear = v; $("#worth-out")?.replaceChildren(worthOutput()); return; }
+    } catch {}
+  }
+}
+function worthRows(amount) {
+  return [["gold18", "طلای ۱۸ عیار", "گرم"], ["usd", "دلار", "دلار"], ["eur", "یورو", "یورو"], ["emami1", "سکه امامی", "سکه"]].map(([k, name, unit]) => {
+    const all = series(k), end = all.at(-1);
+    if (!end) return null;
+    const old = k === "gold18" ? goldYear : priceAt(all, end.t - 365*DAY);
+    return old ? {name, unit, then:amount/old, now:amount/end.c} : null;
+  }).filter(Boolean);
+}
+const amountText = x => fa(x, x >= 100 ? 0 : 2);
+function worthOutput() {
+  const amount = parseNum(worth.amount);
+  if (!(amount > 0)) return el("div", {class:"muted"}, "مبلغ رو بنویس تا ببینی پارسال باهاش چی می‌شد خرید و الان چی.");
+  const rows = worthRows(amount);
+  if (!rows.length) return el("div", {class:"muted"}, "در حال دریافت قیمت‌ها…");
+  if (worthKey !== String(amount)) { worthKey = String(amount); worthHolder = el("div", {}); }
+  const holder = worthHolder;
+  return el("div", {}, rows.map(r => el("div", {class:"worth"}, el("b", {}, r.name),
+      el("div", {}, el("span", {class:"muted"}, "پارسال "), amountText(r.then) + " " + r.unit),
+      el("div", {}, el("span", {class:"muted"}, "الان "), amountText(r.now) + " " + r.unit, " ", pct(change(r.now, r.then))))),
+    el("button", {type:"button", class:"primary", style:"width:100%;padding:11px", onclick:() => makeWorthCard(holder, amount, worthRows(amount))}, "ساخت عکس برای استوری"), holder);
+}
+function worthView() {
+  loadGold18(); loadGoldYear();
+  return [el("div", {class:"box form"}, el("h2", {}, "پولت چقدر می‌ارزه؟"), el("label", {}, "حقوق یا پولت (تومان)"),
+      moneyField(el("input", {inputmode:"decimal", "aria-label":"مبلغ", placeholder:"مثلاً ۲۰٬۰۰۰٬۰۰۰", value:worth.amount, oninput:e => { worth.amount = e.target.value; $("#worth-out")?.replaceChildren(worthOutput()); }}), "تومان")),
+    el("div", {class:"box", id:"worth-out"}, worthOutput())];
+}
+async function makeWorthCard(holder, amount, rows) {
+  await Promise.all(["400","800"].map(w => document.fonts.load(`${w} 40px Vazirmatn`, "ارزینو ۱۲۳"))).catch(() => {});
+  const c = document.createElement("canvas"); c.width = 1080; c.height = 1920;
+  const g = c.getContext("2d");
+  const text = (t, x, y, size, color, weight = 400, align = "right", dir = "rtl") => {
+    g.font = `${weight} ${size}px Vazirmatn, Tahoma, sans-serif`; g.fillStyle = color; g.textAlign = align; g.direction = dir; g.fillText(t, x, y, 900);
+  };
+  g.fillStyle = "#14213d"; g.fillRect(0, 0, 1080, 1920);
+  text("با " + short(amount) + " تومان", 540, 250, 70, "#fff", 800, "center");
+  text("چی می‌شه خرید؟", 540, 350, 52, "#f2b84b", 800, "center");
+  rows.forEach((r, i) => {
+    const y = 440 + i*300;
+    g.fillStyle = "#fff"; g.fillRect(60, y, 960, 270);
+    text(r.name, 970, y+75, 48, "#14213d", 800);
+    text("پارسال: " + amountText(r.then) + " " + r.unit, 970, y+160, 40, "#5a6480");
+    text("الان: " + amountText(r.now) + " " + r.unit, 970, y+232, 46, "#14213d", 800);
+    const d = change(r.now, r.then);
+    text((d > 0 ? "+" : "") + fa(d, 0) + "٪", 110, y+232, 52, d >= 0 ? "#0b7a43" : "#bb2d29", 800, "left", "ltr");
+  });
+  text("ارزینو", 540, 1730, 64, "#f3d99a", 800, "center");
+  text(SITE, 540, 1820, 40, "#9db4ee", 400, "center", "ltr");
+  const blob = await new Promise(res => c.toBlob(res, "image/png"));
+  if (blob) showCard(holder, c, blob);
+}
+
+/* ---------- "for me" tab ---------- */
+let meMode = "game";
+const meView = () => [segment([["game", "بازی"], ["goal", "هدف من"], ["worth", "ارزش پولم"], ["assets", "دارایی"]], meMode, k => { meMode = k; goalDraft = null; }),
+  ...{game:gameView, goal:goalView, worth:worthView, assets:mineView}[meMode]()];
+const gameCard = () => el("section", {class:"box row"}, el("div", {}, el("h2", {}, "فردا دلار چی می‌شه؟"), el("div", {class:"muted"}, "حدس بزن و امتیاز بگیر")),
+  el("button", {class:"primary", onclick:() => { meMode = "game"; go("mine"); }}, "حدس می‌زنم"));
 
 /* ---------- render ---------- */
 function render(headerOnly) {
@@ -955,7 +1201,7 @@ function render(headerOnly) {
     $("#results")?.replaceChildren(...marketResults().filter(Boolean));
     return;
   }
-  const nodes = tab === "home" ? homeView() : tab === "market" ? marketView() : [el("div", {class:"narrow"}, tab === "time" ? machineView() : tab === "convert" ? convertView() : mineView())];
+  const nodes = tab === "home" ? homeView() : tab === "market" ? marketView() : [el("div", {class:"narrow"}, tab === "time" ? machineView() : tab === "convert" ? toolsView() : meView())];
   $("#view").replaceChildren(...nodes.filter(Boolean));
 }
 
