@@ -1074,17 +1074,18 @@ function gameView() {
 }
 
 /* ---------- my goal ---------- */
-const GOALS = [["custom", "یه چیز دیگه (قیمتش رو می‌نویسم)"], ["emami1", "سکه امامی"], ["azadi1_2", "نیم‌سکه"], ["azadi1_4", "ربع‌سکه"], ["azadi1g", "سکه گرمی"]];
-const HAVE = [["toman", "تومان"], ["gold18", "گرم طلا"], ["usd", "دلار"]];
+// every currency, gold, coin and crypto, both as something to buy and as savings
+const GOALS = () => [["custom", "یه چیز دیگه (قیمتش رو می‌نویسم)"], ...MAIN.map(a => [a.key, a.name])];
+const HAVE = () => [["toman", "تومان"], ...["gold18", "usd", "eur"].map(k => [k, unitName(k)]), ...MAIN.filter(a => !["gold18","usd","eur"].includes(a.key)).map(a => [a.key, a.name])];
 let goalDraft = null;
 const priceNow = k => k === "toman" ? 1 : series(k).at(-1)?.c || null;
 function goalView() {
   loadGold18();
   const g = store.get("arzino.goal", null);
   if (g && !goalDraft) {
-    const target = g.kind === "custom" ? g.price : priceNow(g.kind), unit = priceNow(g.unit), gold = priceNow("gold18");
-    const name = g.kind === "custom" ? g.name : GOALS.find(x => x[0] === g.kind)[1];
-    const edit = el("button", {type:"button", onclick:() => { goalDraft = {...g, price:g.price ? String(g.price) : "", have:String(g.have)}; render(); }}, "تغییر");
+    const qty = g.qty || 1, one = g.kind === "custom" ? null : priceNow(g.kind), target = g.kind === "custom" ? g.price : one && one*qty, unit = priceNow(g.unit), gold = priceNow("gold18");
+    const name = g.kind === "custom" ? g.name : (qty === 1 ? "" : fa(qty, 8) + " ") + unitName(g.kind);
+    const edit = el("button", {type:"button", onclick:() => { goalDraft = {...g, price:g.price ? String(g.price) : "", qty:String(g.qty || 1), have:String(g.have)}; render(); }}, "تغییر");
     if (!target || !unit) return [el("div", {class:"box"}, el("h2", {}, "هدف من: " + name), el("div", {class:"muted"}, "در حال دریافت قیمت…"), edit)];
     const value = g.have * unit, part = Math.min(1, value / target), left = Math.max(0, target - value);
     const shown = Math.floor(part*100);
@@ -1095,22 +1096,23 @@ function goalView() {
       left ? el("div", {}, el("b", {}, "مونده: "), toman(left), gold ? el("div", {class:"muted"}, "یعنی حدود " + fa(left/gold, 2) + " گرم طلا") : null) : el("div", {class:"up"}, el("b", {}, "🎉 رسیدی به هدفت!")),
       edit)];
   }
-  const d = goalDraft || (goalDraft = {kind:"custom", name:"", price:"", have:"", unit:"toman"});
+  const d = goalDraft || (goalDraft = {kind:"custom", name:"", price:"", qty:"1", have:"", unit:"toman"});
   const select = (label, key, items) => { const s = el("select", {"aria-label":label, onchange:e => { d[key] = e.target.value; e.target.blur(); render(); }}, items.map(([v, t]) => el("option", {value:v}, t))); s.value = d[key]; return [el("label", {}, label), s]; };
   const input = (key, label, hint, decimal = true) => [el("label", {}, label), el("input", {inputmode:decimal ? "decimal" : "text", maxlength:40, "aria-label":label, placeholder:hint, value:d[key], oninput:e => d[key] = e.target.value})];
   const money2 = ([label, field], unit) => [label, moneyField(field, unit)];
   const note = el("div", {class:"down", role:"status"});
   return [el("form", {class:"box form", onsubmit:e => {
       e.preventDefault();
-      const price = parseNum(d.price), have = parseNum(d.have);
+      const price = parseNum(d.price), have = parseNum(d.have), qty = parseNum(d.qty);
+      if (d.kind !== "custom" && !(qty > 0)) return note.textContent = "بنویس چند تا می‌خوای.";
       if (d.kind === "custom" && !(d.name.trim() && price > 0)) return note.textContent = "اسم و قیمت هدفت رو بنویس.";
       if (!(have >= 0)) return note.textContent = "بنویس الان چقدر داری (می‌تونه صفر باشه).";
-      store.set("arzino.goal", {kind:d.kind, name:d.name.trim(), price:d.kind === "custom" ? price : null, have, unit:d.unit});
+      store.set("arzino.goal", {kind:d.kind, name:d.name.trim(), price:d.kind === "custom" ? price : null, qty:d.kind === "custom" ? 1 : qty, have, unit:d.unit});
       goalDraft = null; document.activeElement?.blur(); render();
     }},
-    el("h2", {}, "می‌خوای چی بخری؟"), select("هدف", "kind", GOALS),
-    d.kind === "custom" ? [input("name", "اسمش", "مثلاً گوشی نو", false), money2(input("price", "قیمتش (تومان)", "مثلاً ۸۰٬۰۰۰٬۰۰۰"), "تومان")] : null,
-    money2(input("have", "الان چقدر داری؟", "مثلاً ۲۰٬۰۰۰٬۰۰۰"), HAVE.find(x => x[0] === d.unit)[1]), select("از چه چیزی؟", "unit", HAVE),
+    el("h2", {}, "می‌خوای چی بخری؟"), select("هدف", "kind", GOALS()),
+    d.kind === "custom" ? [input("name", "اسمش", "مثلاً گوشی نو", false), money2(input("price", "قیمتش (تومان)", "مثلاً ۸۰٬۰۰۰٬۰۰۰"), "تومان")] : money2(input("qty", "چقدر؟ (تعداد)", "مثلاً ۱۰۰۰"), unitName(d.kind)),
+    money2(input("have", "الان چقدر داری؟", "مثلاً ۲۰٬۰۰۰٬۰۰۰"), unitName(d.unit)), select("از چه چیزی؟", "unit", HAVE()),
     el("button", {type:"submit", class:"primary"}, "نشونم بده"), note,
     el("p", {class:"muted"}, "فقط روی همین گوشی ذخیره می‌شه."))];
 }
