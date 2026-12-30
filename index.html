@@ -734,7 +734,7 @@ const machine = {amount:"۱۰۰٬۰۰۰٬۰۰۰", date:null, extra:""};
 function machineResult() {
   const money_ = parseNum(machine.amount), date = machine.date ?? base() - 365*DAY;
   if (!(money_ > 0)) return el("div", {class:"box muted"}, "یه مبلغ به تومان بنویس.");
-  const keys = [...new Set(["usd","eur","aed","emami1","azadi1_4","BTC", machine.extra].filter(Boolean))];
+  const keys = machine.extra ? [machine.extra] : ["usd","eur","aed","emami1","azadi1_4","BTC"];
   const rows = keys.map(key => {
     const pts = series(key); if (!pts.length) return null;
     const then = priceAt(pts, date), now = pts.at(-1).c;
@@ -759,8 +759,8 @@ async function calculate() {
   $("#result")?.scrollIntoView({behavior:"smooth", block:"start"});
 }
 function machineView() {
-  const extra = el("select", {"aria-label":"ارز اضافه", onchange:e => { machine.extra = e.target.value; e.target.blur(); refreshMachine(); }},
-    el("option", {value:""}, "+ یه ارز دیگه هم مقایسه کن"), MAIN.map(a => el("option", {value:a.key}, a.name)));
+  const extra = el("select", {"aria-label":"تبدیل به چی", onchange:e => { machine.extra = e.target.value; e.target.blur(); refreshMachine(); }},
+    el("option", {value:""}, "همه‌ی پرطرفدارها"), [...new Map([...MAIN, ...["BTC","ETH","BNB","XRP","DOGE","PAXG"].map(find)].filter(Boolean).map(a => [a.key, a])).values()].map(a => el("option", {value:a.key}, a.name)));
   extra.value = machine.extra;
   return [el("div", {class:"box form"},
       el("h2", {}, "ماشین زمان"),
@@ -768,7 +768,7 @@ function machineView() {
       moneyField(el("input", {inputmode:"decimal", value:machine.amount, "aria-label":"مبلغ", oninput:e => { machine.amount = e.target.value; refreshMachine(); }, onkeydown:e => { if (e.key === "Enter") calculate(); }}), "تومان"),
       el("label", {}, "کِی خریده بودی؟"),
       datePicker(machine.date ?? base() - 365*DAY, async t => { machine.date = t; document.activeElement?.blur(); render(); await ensureDate(t); refreshMachine(); }),
-      extra,
+      el("label", {}, "تبدیل به چی؟"), extra,
       el("button", {type:"button", class:"primary", style:"padding:11px;font-weight:700", onclick:calculate}, "محاسبه کن")),
     el("div", {id:"result"}, machineResult())];
 }
