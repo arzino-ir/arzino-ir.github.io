@@ -622,8 +622,8 @@ function pill(label, now, then) { const c = change(now, then); return el("span",
 /* ---------- install on the phone ---------- */
 let installEvent = null;
 const inApp = () => !!window.ArzinoApp;
-const installed = () => inApp() || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvent = e; if ($("#install").open) drawInstall("android"); });
+const installed = () => inApp() || new URLSearchParams(location.search).has("desktop") || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvent = e; if ($("#install").open) drawInstall(deviceKind()); });
 addEventListener("appinstalled", () => { installEvent = null; $("#install").close(); toast("✓ ارزینو نصب شد"); });
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const glyph = d => html(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`);
@@ -631,7 +631,23 @@ function drawInstall(kind) {
   const ua = navigator.userAgent, ios = kind === "ios";
   const step = (...x) => el("li", {}, el("div", {}, ...x));
   const otherBrowser = isIOS() && /CriOS|FxiOS|EdgiOS|Instagram|Telegram|FBAN/.test(ua);
-  const body = ios ? el("div", {class:"box"},
+  const desktop = kind === "win" ? el("div", {class:"box"},
+      el("a", {class:"primary", href:"Arzino-Setup.exe", download:"Arzino-Setup.exe"}, "دانلود ارزینو برای ویندوز"),
+      el("ol", {class:"steps"},
+        step("فایل ", el("b", {dir:"ltr"}, "Arzino-Setup.exe"), " رو باز کن."),
+        step("اگه صفحه‌ی آبی «Windows protected your PC» اومد، «More info» و بعد «Run anyway» رو بزن."),
+        step("آیکون ", el("b", {dir:"ltr"}, "Arzino"), " روی دسکتاپ میاد.")))
+    : kind === "mac" ? el("div", {class:"box"},
+      el("p", {class:"muted"}, "مک فایل نصبی نمی‌خواد؛ سایت رو مثل برنامه به Dock اضافه می‌کنی."),
+      el("ol", {class:"steps"},
+        step("سایت ", el("b", {dir:"ltr"}, "arzino-ir.github.io"), " رو توی Safari باز کن."),
+        step("از منوی بالا ", el("b", {dir:"ltr"}, "File"), " و بعد ", el("b", {dir:"ltr"}, "Add to Dock"), " رو بزن."),
+        step("توی Chrome: منوی ⋮ و بعد «Cast, save and share» و «Install page as app».")))
+    : null;
+  const body = desktop ? el("div", {},
+      installEvent ? el("div", {class:"box"}, el("button", {class:"primary", onclick:async () => { const e = installEvent; installEvent = null; e.prompt(); await e.userChoice.catch(() => {}); $("#install").close(); }}, "نصب سریع"), el("p", {class:"muted"}, "بدون دانلود فایل، از خود مرورگر.")) : null,
+      desktop)
+    : ios ? el("div", {class:"box"},
       el("p", {class:"muted"}, otherBrowser ? "اول این صفحه رو توی Safari باز کن (مرورگر خود آیفون)." : "آیفون فایل نصبی نمی‌خواد؛ سایت رو مثل برنامه روی صفحه‌ی اصلی می‌ذاری."),
       el("ol", {class:"steps"},
         step("سایت ", el("b", {dir:"ltr"}, "arzino-ir.github.io"), " رو توی Safari باز کن."),
@@ -649,12 +665,13 @@ function drawInstall(kind) {
         el("p", {class:"muted"}, "اندروید ۷ به بالا. فقط از همین سایت دانلودش کن.")));
   $("#install").replaceChildren(
     el("div", {class:"row"}, el("h2", {}, "نصب ارزینو"), el("button", {type:"button", onclick:() => $("#install").close()}, "بستن")),
-    el("div", {class:"chips", role:"group", "aria-label":"نوع گوشی"}, [["android","اندروید"],["ios","آیفون"]].map(([k,t]) => el("button", {"aria-pressed":String(k === kind), onclick:() => drawInstall(k)}, t))),
+    el("div", {class:"chips", role:"group", "aria-label":"نوع دستگاه"}, [["android","اندروید"],["ios","آیفون"],["win","ویندوز"],["mac","مک"]].map(([k,t]) => el("button", {"aria-pressed":String(k === kind), onclick:() => drawInstall(k)}, t))),
     body);
 }
-function openInstall() { if ($("#acc").open) $("#acc").close(); drawInstall(isIOS() ? "ios" : "android"); $("#install").showModal(); }
+function openInstall() { if ($("#acc").open) $("#acc").close(); drawInstall(deviceKind()); $("#install").showModal(); }
+const deviceKind = () => isIOS() ? "ios" : /Windows/.test(navigator.userAgent) ? "win" : /Macintosh/.test(navigator.userAgent) ? "mac" : "android";
 $("#install").addEventListener("click", e => { const r = $("#install").getBoundingClientRect(); if (e.target === $("#install") && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) $("#install").close(); });
-const installCard = () => installed() ? null : el("section", {class:"box row"}, el("div", {}, el("h2", {}, "ارزینو روی گوشیت"), el("div", {class:"muted"}, "مثل یه برنامه، با یه لمس باز می‌شه")), el("button", {class:"primary", onclick:openInstall}, "نصب ارزینو"));
+const installCard = () => installed() ? null : el("section", {class:"box row"}, el("div", {}, el("h2", {}, "ارزینو رو نصب کن"), el("div", {class:"muted"}, "مثل یه برنامه، با یه لمس باز می‌شه")), el("button", {class:"primary", onclick:openInstall}, "نصب ارزینو"));
 $("#get").hidden = installed();
 $("#get").onclick = openInstall;
 const consultCard = () => api() ? el("section", {class:"box row"}, el("div", {}, el("h2", {}, "مشاوره‌ی خرید"), el("div", {class:"muted"}, "سؤالت رو بپرس، جوابش رو تو حسابت ببین")), el("button", {class:"primary", onclick:() => openConsult()}, "درخواست مشاوره")) : null;
