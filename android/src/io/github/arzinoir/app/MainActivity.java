@@ -17,15 +17,18 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 
 /** Shows the Arzino website full screen; links to anywhere else open outside the app. */
 public class MainActivity extends Activity {
     private static final String HOST = "arzino-ir.github.io";
     private static final String HOME = "https://" + HOST + "/";
-    private static final String OFFLINE = "<html dir='rtl'><meta name='viewport' content='width=device-width'><body style='font-family:sans-serif;text-align:center;padding:30vh 24px;background:#14213d;color:#fff'>"
-        + "<h2>اینترنت وصل نیست</h2><p>اتصال رو چک کن و دوباره بزن.</p><a href='" + HOME + "' style='display:inline-block;background:#f2b84b;color:#14213d;padding:12px 28px;border-radius:12px;text-decoration:none'>تلاش دوباره</a></body></html>";
+    // how long the site may take before the copy packed in the app is shown instead
+    private static final int WAIT = 8000;
     private WebView web;
+    private boolean settled;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -36,7 +39,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " ArzinoApp/1.1");
+        s.setUserAgentString(s.getUserAgentString() + " ArzinoApp/1.2");
         web.addJavascriptInterface(new Bridge(), "ArzinoApp");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
@@ -50,11 +53,42 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) view.loadDataWithBaseURL(null, OFFLINE, "text/html", "utf-8", null);
+                if (request.isForMainFrame()) showPacked();
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                settled = true;
             }
         });
         setContentView(web);
         web.loadUrl(HOME);
+        web.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!settled) showPacked();
+            }
+        }, WAIT);
+    }
+
+    private static String asset(Activity a, String name) {
+        try {
+            InputStream in = a.getAssets().open(name);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[65536];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            in.close();
+            return out.toString("UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    // same address as the real site, so saved prices and the sign-in are still there
+    private void showPacked() {
+        settled = true;
+        web.stopLoading();
+        web.loadDataWithBaseURL(HOME, asset(this, "index.html"), "text/html", "utf-8", null);
     }
 
     // back closes an open window first, then returns to the first tab, then leaves the app
@@ -71,6 +105,11 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        @JavascriptInterface
+        public String seed() {
+            return asset(MainActivity.this, "seed.json");
+        }
+
         // after a successful sign-in: asks the phone's password manager to offer saving it (Android 8+)
         @JavascriptInterface
         public void savePassword() {

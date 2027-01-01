@@ -186,6 +186,7 @@ html[data-theme=dark]{color-scheme:dark;--page:#0d1220;--card:#161d30;--ink:#e8e
 .worth{padding:10px 0;border-bottom:1px solid rgba(128,140,170,.25);margin-bottom:8px}
 .words{font-size:.9rem;color:var(--ink2);min-height:1.2em;line-height:1.6}
 .fun{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.fun button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px;border-radius:16px;font-weight:700;font-size:.85rem;line-height:1.6}.fun span{font-size:1.8rem}
+#offline{background:#f2b84b;color:#14213d;text-align:center;font-size:14px;font-weight:700;padding:8px 16px}
 </style>
 </head>
 <body>
@@ -318,10 +319,47 @@ const store = {
 };
 
 /* ---------- data ---------- */
+// every good answer is kept on the device, so the last prices still show without foreign internet
+let cacheDB;
+function cacheOp(mode, run) {
+  cacheDB ||= new Promise((ok, no) => { const r = indexedDB.open("arzino", 1); r.onupgradeneeded = () => r.result.createObjectStore("c"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  return cacheDB.then(db => new Promise((ok, no) => { const q = run(db.transaction("c", mode).objectStore("c")); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); })).catch(() => null);
+}
+// prices packed inside the Android app, for a first start that cannot reach anything
+let seed;
+function seedFor(url) {
+  if (seed === undefined) { try { seed = JSON.parse(window.ArzinoApp.seed()); } catch { seed = null; } }
+  return seed?.[url] ?? null;
+}
+const downHosts = new Set();
 async function getJSON(url) {
-  const c = new AbortController(), timer = setTimeout(() => c.abort(), 15000);
-  try { const r = await fetch(url, {signal:c.signal, cache:"no-cache"}); if (!r.ok) throw new Error("HTTP " + r.status); return await r.json(); }
-  finally { clearTimeout(timer); }
+  const keep = !url.includes("/ticker/"), host = new URL(url).host, ours = url === API + "/live";
+  const saved = keep ? await cacheOp("readonly", s => s.get(url)) ?? seedFor(url) : null;
+  // a host that already failed is not waited for again (our own server is always retried)
+  if (saved && !ours && downHosts.has(host)) return saved;
+  const c = new AbortController(), timer = setTimeout(() => c.abort(), saved ? 6000 : 15000);
+  try {
+    const r = await fetch(url, {signal:c.signal, cache:"no-cache"}); if (!r.ok) throw new Error("HTTP " + r.status);
+    const data = await r.json();
+    if (keep) cacheOp("readwrite", s => s.put(data, url));
+    downHosts.delete(host);
+    if (ours) showOffline(false);
+    return data;
+  } catch (e) {
+    if (/HTTP 4/.test(e.message)) throw e;
+    downHosts.add(host);
+    if (ours) showOffline(true, saved?.at);
+    if (saved) return saved;
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+let offline = false;
+function showOffline(on, at) {
+  offline = on;
+  let bar = $("#offline");
+  if (!on) return bar?.remove();
+  if (!bar) { bar = el("div", {id:"offline", role:"status"}); document.body.prepend(bar); }
+  bar.textContent = at ? "اتصال برقرار نیست. قیمت‌ها مال " + new Date(at).toLocaleString("fa-IR", {timeZone:"Asia/Tehran", day:"numeric", month:"long", year:"numeric", hour:"2-digit", minute:"2-digit"}) + " هستن." : "اتصال برقرار نیست. قیمت‌ها ممکنه قدیمی باشن.";
 }
 async function fromRepo(repo, path) {
   try { return await getJSON(`https://raw.githubusercontent.com/${repo}/main/${path}`); }
@@ -385,7 +423,7 @@ async function loadLive() {
   try {
     const j = await getJSON(API + "/live");
     // an old copy is worse than the daily archive
-    if (Date.now() - j.at > 3*36e5 || j.at <= liveAt) return;
+    if ((Date.now() - j.at > 3*36e5 && !offline) || j.at <= liveAt) return;
     live = j.p; liveAt = j.at; applyLive(); refreshPrices();
   } catch {}
 }
@@ -396,7 +434,7 @@ async function loadTicker() {
     list.forEach(x => setCoin(x.symbol.slice(0, -4), Number(x.price)));
     coinAt = Date.now();
   } catch {
-    CRYPTO.forEach(a => setCoin(a.key, live?.[a.key + "-USD"]));
+    if (Date.now() - liveAt < 3*36e5) CRYPTO.forEach(a => setCoin(a.key, live?.[a.key + "-USD"]));
   }
   cache.clear(); refreshPrices();
 }
