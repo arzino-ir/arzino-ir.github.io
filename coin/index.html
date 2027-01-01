@@ -1,0 +1,17 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قیمت سکه امروز: امامی، نیم و ربع | ارزینو</title><meta name="description" content="قیمت لحظه‌ای سکه امامی، بهار آزادی، نیم‌سکه، ربع‌سکه و سکه گرمی به تومان."><link rel="canonical" href="https://arzino-ir.github.io/coin/">
+<link rel="icon" href="https://arzino-ir.github.io/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="96x96" href="https://arzino-ir.github.io/favicon-96.png">
+<meta property="og:title" content="قیمت سکه امروز: امامی، نیم و ربع | ارزینو"><meta property="og:description" content="قیمت لحظه‌ای سکه امامی، بهار آزادی، نیم‌سکه، ربع‌سکه و سکه گرمی به تومان."><meta property="og:image" content="https://arzino-ir.github.io/og.png"><style>*{box-sizing:border-box}body{margin:0;font-family:Vazirmatn,Tahoma,sans-serif;background:#f3f4f8;color:#14213d;line-height:1.9}
+main{max-width:640px;margin:auto;padding:16px}header a{font-weight:800;font-size:1.3rem;color:#14213d;text-decoration:none}h1{font-size:1.6rem;margin:18px 0 6px}h2{font-size:1.15rem;margin:28px 0 8px}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:16px;overflow:hidden}td{padding:14px;border-bottom:1px solid #e6e8f0}td:last-child{text-align:left;white-space:nowrap}b{font-weight:800}
+small{display:block}.up{color:#0b7a43}.down{color:#bb2d29}.muted{color:#5a6480;font-size:.92rem}.cta{display:block;text-align:center;background:#14213d;color:#fff;border-radius:14px;padding:14px;margin:20px 0;text-decoration:none;font-weight:800}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:24px}nav a{background:#fff;border-radius:12px;padding:8px 14px;color:#14213d;text-decoration:none}</style></head>
+<body><main><header><a href="/">ارزینو</a></header><h1>قیمت سکه امروز</h1><p class="muted" id="at">در حال دریافت قیمت…</p><table><tbody id="rows"></tbody></table><a class="cta" href="/">نمودار، ماشین زمان و بازی حدس قیمت در ارزینو</a><h2>فرق سکه امامی و بهار آزادی</h2><p>هر دو طلای ۲۲ عیار و حدود ۸٫۱۳ گرم هستن؛ طرحشون فرق داره و تو بازار معمولاً سکه امامی گرون‌تر معامله می‌شه.</p><h2>حباب سکه</h2><p>فرق قیمت بازار سکه با ارزش طلایی که داخلشه. صفحه‌ی اصلی ارزینو حباب‌ها رو نشون می‌ده.</p><p class="muted">قیمت‌ها از منبع غیررسمی gheymat.online و فقط برای اطلاع‌رسانیه، نه توصیه‌ی خرید و فروش.</p><nav><a href="/">صفحه‌ی اصلی</a><a href="/dollar/">قیمت دلار</a><a href="/gold/">قیمت طلا</a></nav></main><script>const ROWS=[["SEKE", "سکه امامی"], ["SEKB", "سکه بهار آزادی"], ["SEKEN", "نیم‌سکه"], ["SEKER", "ربع‌سکه"], ["SEKG", "سکه گرمی"]],f=n=>Math.round(n).toLocaleString("fa-IR");
+async function load(){try{
+const j=await (await fetch("https://api.arzino.workers.dev/live")).json();
+if(!j.at)throw 0;
+document.getElementById("rows").innerHTML=ROWS.map(([c,n])=>{const v=j.p[c+"-IRT"],o=j.y&&j.y[c+"-IRT"];if(!v)return"";const d=o?(v/o-1)*100:null;
+return "<tr><td>"+n+"</td><td><b>"+f(v)+"</b> تومان"+(d===null?"":"<small class='"+(d>0?"up":d<0?"down":"muted")+"'>"+(d>0?"▲ ":d<0?"▼ ":"")+Math.abs(d).toLocaleString("fa-IR",{maximumFractionDigits:1})+"٪ از دیروز</small>")+"</td></tr>"}).join("");
+document.getElementById("at").textContent="آخرین به‌روزرسانی: "+new Date(j.at).toLocaleString("fa-IR",{timeZone:"Asia/Tehran",dateStyle:"long",timeStyle:"short"});
+}catch(e){document.getElementById("at").textContent="قیمت دریافت نشد. صفحه رو دوباره باز کن."}}
+load();setInterval(load,60000);</script></body></html>
